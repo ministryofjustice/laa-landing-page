@@ -9,9 +9,13 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import uk.gov.justice.laa.portal.landingpage.entity.App;
 import uk.gov.justice.laa.portal.landingpage.entity.AppRole;
 import uk.gov.justice.laa.portal.landingpage.entity.EntraUser;
+import uk.gov.justice.laa.portal.landingpage.entity.Permission;
 
+import java.util.HashSet;
+import java.util.Set;
 import java.util.UUID;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
@@ -45,6 +49,45 @@ public class SilasAdministrationTest extends RoleBasedAccessIntegrationTest {
                 .andExpect(model().attributeExists("apps"))
                 .andExpect(model().attributeExists("roles"))
                 .andExpect(model().attributeExists("appNames"));
+    }
+
+    @Test
+    public void testManageAnnouncementsLinkIsShownOnlyWithPermission() throws Exception {
+        AppRole silasAdminRole = appRoleRepository.findAllWithPermissions().stream()
+                .filter(AppRole::isAuthzRole)
+                .filter(role -> role.getName().equals("SILAS System Administration"))
+                .findFirst()
+                .orElseThrow();
+        Set<Permission> originalPermissions = new HashSet<>(silasAdminRole.getPermissions());
+
+        try {
+            Set<Permission> permissionsWithoutAnnouncementManagement = new HashSet<>(originalPermissions);
+            permissionsWithoutAnnouncementManagement.remove(Permission.MANAGE_SILAS_ANNOUNCEMENTS);
+            silasAdminRole.setPermissions(permissionsWithoutAnnouncementManagement);
+            appRoleRepository.saveAndFlush(silasAdminRole);
+
+            MvcResult withoutPermission = mockMvc.perform(get("/admin/silas-administration")
+                            .with(userOauth2Login(silasAdmins.getFirst())))
+                    .andExpect(status().isOk())
+                    .andReturn();
+            assertThat(withoutPermission.getResponse().getContentAsString())
+                    .doesNotContain("Manage announcements");
+
+            Set<Permission> permissionsWithAnnouncementManagement = new HashSet<>(permissionsWithoutAnnouncementManagement);
+            permissionsWithAnnouncementManagement.add(Permission.MANAGE_SILAS_ANNOUNCEMENTS);
+            silasAdminRole.setPermissions(permissionsWithAnnouncementManagement);
+            appRoleRepository.saveAndFlush(silasAdminRole);
+
+            MvcResult withPermission = mockMvc.perform(get("/admin/silas-administration")
+                            .with(userOauth2Login(silasAdmins.getFirst())))
+                    .andExpect(status().isOk())
+                    .andReturn();
+            assertThat(withPermission.getResponse().getContentAsString())
+                    .contains("Manage announcements", "/admin/manage-announcements");
+        } finally {
+            silasAdminRole.setPermissions(originalPermissions);
+            appRoleRepository.saveAndFlush(silasAdminRole);
+        }
     }
 
     @Test

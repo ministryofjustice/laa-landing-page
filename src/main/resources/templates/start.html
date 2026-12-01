@@ -10,6 +10,23 @@
 
 <body>
     <main class="govuk-main-wrapper" id="main-content">
+        <div th:each="announcement : ${announcements}"
+             class="govuk-notification-banner"
+             th:classappend="${announcement.level.name() == 'CRITICAL' ? 'announcement-banner--critical' : announcement.level.name() == 'WARNING' ? 'announcement-banner--warning' : ''}"
+             role="region"
+             th:attr="aria-labelledby='announcement-level-' + ${announcement.id}"
+             data-module="govuk-notification-banner">
+            <div class="govuk-notification-banner__header">
+                <h2 class="govuk-notification-banner__title"
+                    th:id="'announcement-level-' + ${announcement.id}"
+                    th:text="${announcement.level.name() == 'CRITICAL' ? 'Critical' : announcement.level.name() == 'WARNING' ? 'Warning' : 'Important'}">
+                </h2>
+            </div>
+            <div class="govuk-notification-banner__content">
+                <h3 class="govuk-notification-banner__heading" th:text="${announcement.title}"></h3>
+                <p class="govuk-body" th:text="${announcement.message}"></p>
+            </div>
+        </div>
         <h1 class="govuk-heading-xl">Sign in to Legal Aid Services</h1>
         <p class="govuk-body">Sign in to Legal Aid Services (SiLAS) is a secure gateway to view and access all the Legal Aid Services required to carry out your role.</p>
         <div class="govuk-inset-text" style="border-left-color: #1d70b8; background-color: #eaf4f9;">
