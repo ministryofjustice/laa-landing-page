@@ -124,6 +124,7 @@ class SecurityConfigTest {
     @WithMockUser(username = "test-user", roles = "USER")
     void securityHeaders() throws Exception {
         MvcResult mvcResult = mockMvc.perform(get("/")).andReturn();
+        assertThat(mvcResult.getResponse().getCookie("XSRF-TOKEN")).isNotNull();
         String sts = mvcResult.getResponse().getHeader("Strict-Transport-Security");
         String csp = mvcResult.getResponse().getHeader("Content-Security-Policy");
         String coep = mvcResult.getResponse().getHeader("Cross-Origin-Embedder-Policy");

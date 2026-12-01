@@ -2,7 +2,6 @@ package uk.gov.justice.laa.portal.landingpage.config;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -192,7 +191,7 @@ class ErrorPageConfigTest {
     }
 
     @Test
-    void tomcatCustomizer_acceptsTwentyLocalesAndRejectsTwentyOne() {
+    void tomcatCustomizer_limitsAcceptedLocalesToTwenty() {
         ArgumentCaptor<TomcatConnectorCustomizer> customizerCaptor =
                 ArgumentCaptor.forClass(TomcatConnectorCustomizer.class);
         errorPageConfig.tomcatCustomizer().customize(tomcatFactory);
@@ -202,8 +201,10 @@ class ErrorPageConfigTest {
 
         Request accepted = localeRequest(connector, 20);
         assertNotNull(accepted.getLocale());
-        Request rejected = localeRequest(connector, 21);
-        assertThrows(IllegalArgumentException.class, rejected::getLocale);
+        assertEquals(20, Collections.list(accepted.getLocales()).size());
+        Request limited = localeRequest(connector, 21);
+        assertNotNull(limited.getLocale());
+        assertEquals(20, Collections.list(limited.getLocales()).size());
     }
 
     private Request localeRequest(Connector connector, int count) {
