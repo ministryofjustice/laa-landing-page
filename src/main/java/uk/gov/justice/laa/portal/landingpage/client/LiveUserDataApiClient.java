@@ -15,6 +15,7 @@ import tools.jackson.databind.JsonNode;
 import uk.gov.justice.laa.datauserapi.contracts.request.BulkDeactivateFirmUsersRequest;
 import uk.gov.justice.laa.datauserapi.contracts.request.CreateUserAccountRequest;
 import uk.gov.justice.laa.datauserapi.contracts.request.DeleteUserRequest;
+import uk.gov.justice.laa.datauserapi.contracts.request.UpdateUserDetailsRequest;
 import uk.gov.justice.laa.datauserapi.contracts.response.CommandResult;
 import uk.gov.justice.laa.datauserapi.contracts.response.CreateUserAccountResponse;
 import uk.gov.justice.laa.datauserapi.contracts.response.FirmOfficesResponse;
@@ -23,6 +24,7 @@ import uk.gov.justice.laa.datauserapi.contracts.response.FirmResponse;
 import uk.gov.justice.laa.datauserapi.contracts.response.FirmSearchResponse;
 import uk.gov.justice.laa.datauserapi.contracts.response.UserAccountSummaryPage;
 import uk.gov.justice.laa.datauserapi.contracts.response.UserProfileDetailView;
+import uk.gov.justice.laa.datauserapi.contracts.response.UserView;
 import uk.gov.justice.laa.portal.landingpage.dto.CurrentUserPermissions;
 import uk.gov.justice.laa.portal.landingpage.service.OboTokenService;
 
@@ -172,6 +174,23 @@ public class LiveUserDataApiClient implements UserDataApiClient {
         String token = oboTokenService.acquireOboToken(userAccessToken, userOid);
         return retrieve(userDataApiRestClient.get().uri("/api/v1/queries/user-profiles/{id}", profileId), token, cid)
                 .body(UserProfileDetailView.class);
+    }
+
+    @Override
+    public UserView queryUserAccount(String userAccessToken, String userOid, String correlationId, UUID entraObjectId) {
+        String cid = resolveCorrelationId(correlationId);
+        String token = oboTokenService.acquireOboToken(userAccessToken, userOid);
+        return retrieve(userDataApiRestClient.get().uri("/api/v1/queries/users/{id}", entraObjectId), token, cid)
+                .body(UserView.class);
+    }
+
+    @Override
+    public CommandResult updateUserDetails(String userAccessToken, String userOid, String correlationId,
+                                           UpdateUserDetailsRequest request) {
+        String cid = resolveCorrelationId(correlationId);
+        String token = oboTokenService.acquireOboToken(userAccessToken, userOid);
+        return retrieve(userDataApiRestClient.post().uri("/api/v1/commands/users/update-details").body(request), token, cid)
+                .body(CommandResult.class);
     }
 
     private void addFilter(UriBuilder builder, Map<String, String> filters, String name, String value) {

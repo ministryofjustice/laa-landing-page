@@ -58,6 +58,9 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import uk.gov.justice.laa.datauserapi.contracts.response.CreateUserAccountResponse;
+import uk.gov.justice.laa.datauserapi.contracts.response.UserProfileDetailView;
+import uk.gov.justice.laa.datauserapi.contracts.response.UserAccountSummaryView;
+import uk.gov.justice.laa.datauserapi.contracts.request.UpdateUserDetailsRequest;
 import uk.gov.justice.laa.portal.landingpage.client.UserDataApiClientException;
 import uk.gov.justice.laa.portal.landingpage.client.UserProfileQuery;
 import uk.gov.justice.laa.portal.landingpage.config.DataApiFeatureFlagService;
@@ -401,8 +404,18 @@ public class UserController {
     @GetMapping("/users/manage/{id}")
     @PreAuthorize("@accessControlService.canReadManageUserProfile(#id)")
     public String manageUser(@PathVariable String id, Model model, HttpSession session, Authentication authentication) {
+        UserProfileDetailView apiProfile = null;
         if (manageUsersDataApiEnabled) {
-            return displayApiUserProfile(id, model);
+            apiProfile = userProfileQueryService.getProfile(parseAssignmentId(id));
+            if (!accessControlService.canAccessUser(id)) {
+                return displayApiUserProfile(id, model, apiProfile);
+            }
+            model.addAttribute("profile", apiProfile);
+            model.addAttribute("apiRoleAssignmentEnabled", assignRolesDataApiEnabled
+                    && "EXTERNAL".equals(apiProfile.userType().name()));
+            model.addAttribute("showApiRoleAssignment", assignRolesDataApiEnabled
+                    && "EXTERNAL".equals(apiProfile.userType().name())
+                    && accessControlService.hasCachedExternalRoleAssignmentPermission());
         }
 
         UserProfileDto user = userService.getUserProfileById(id).orElseThrow();
@@ -423,7 +436,9 @@ public class UserController {
         UserProfileSilasStatus silasStatus = userService.calculateSilasStatusForUserProfile(user);
 
         // Check if user has any roles assigned
-        final boolean userHasRoles = !userAppRoles.isEmpty();
+        final boolean userHasRoles = apiProfile != null
+                ? !apiProfile.roles().isEmpty()
+                : !userAppRoles.isEmpty();
 
         model.addAttribute("user", user);
         model.addAttribute("silasStatus", silasStatus);
@@ -562,8 +577,7 @@ public class UserController {
         return "manage-user";
     }
 
-    private String displayApiUserProfile(String id, Model model) {
-        var profile = userProfileQueryService.getProfile(parseAssignmentId(id));
+    private String displayApiUserProfile(String id, Model model, UserProfileDetailView profile) {
         boolean isAccessGranted = userService.isAccessGranted(id);
         boolean externalUser = "EXTERNAL".equals(profile.userType().name());
         model.addAttribute("profile", profile);
@@ -630,6 +644,7 @@ public class UserController {
         int status = exception.getStatusCode();
         log.warn("User profile API operation failed: status={}", status);
         boolean assignmentSubmission = "POST".equals(request.getMethod()) && request.getRequestURI().endsWith("/assign-roles");
+        boolean detailsSubmission = "POST".equals(request.getMethod()) && request.getRequestURI().endsWith("/details-check-answer");
         return switch (status) {
             case 401, 403 -> new ModelAndView(new RedirectView("/not-authorised", true));
             case 404 -> new ModelAndView("errors/error-404", HttpStatus.NOT_FOUND);
@@ -639,6 +654,8 @@ public class UserController {
                     "errorTitle", "Sorry, there is a problem with the service",
                     "errorMessage", assignmentSubmission
                             ? "We could not confirm the role assignment. Check the user’s assigned roles before trying again."
+                            : detailsSubmission
+                            ? "We could not confirm the update. Check the user's details before trying again."
                             : "Unable to complete your request. Please try again later."), HttpStatus.SERVICE_UNAVAILABLE);
         };
     }
@@ -1543,6 +1560,25 @@ public class UserController {
     @GetMapping("/users/edit/{id}/details")
     @PreAuthorize("@accessControlService.authenticatedUserHasPermission(T(uk.gov.justice.laa.portal.landingpage.entity.Permission).EDIT_USER_DETAILS)")
     public String editUserDetails(@PathVariable String id, Model model, HttpSession session) {
+        if (manageUsersDataApiEnabled) {
+            UUID profileId = parseAssignmentId(id);
+            var profile = userProfileQueryService.getProfile(profileId);
+            var account = apiAccountForEdit(profile);
+            EditUserDetailsForm form = new EditUserDetailsForm();
+            var draft = apiDetailsDraft(session, profileId);
+            if (draft != null && draft.entraObjectId().equals(profile.userEntraObjectId())) {
+                form.setFirstName(draft.firstName());
+                form.setLastName(draft.lastName());
+                form.setEmail(draft.email());
+            } else {
+                form.setFirstName(account.firstName());
+                form.setLastName(account.lastName());
+                form.setEmail(account.email());
+            }
+            model.addAttribute("editUserDetailsForm", form);
+            populateApiEditDetailsModel(model, profile);
+            return "edit-user-details";
+        }
         UserProfileDto user = userService.getUserProfileById(id).orElseThrow();
         EditUserDetailsForm editUserDetailsForm = new EditUserDetailsForm();
         editUserDetailsForm.setFirstName(user.getEntraUser().getFirstName());
@@ -1575,6 +1611,25 @@ public class UserController {
                                     Model model,
                                     RedirectAttributes redirectAttributes,
                                     Authentication authentication) throws IOException {
+        if (manageUsersDataApiEnabled) {
+            UUID profileId = parseAssignmentId(id);
+            var profile = userProfileQueryService.getProfile(profileId);
+            apiAccountForEdit(profile);
+            populateApiEditDetailsModel(model, profile);
+            if (editUserDetailsForm.getEmail() != null && !editUserDetailsForm.getEmail().isEmpty()
+                    && !emailValidationService.isValidEmailDomain(editUserDetailsForm.getEmail())) {
+                result.rejectValue("email", "email.invalidDomain",
+                        "The email address domain is not valid or cannot receive emails.");
+            }
+            if (result.hasErrors()) {
+                session.removeAttribute("apiEditUserDetails");
+                return "edit-user-details";
+            }
+            session.setAttribute("apiEditUserDetails", new ApiEditUserDetailsDraft(profileId,
+                    profile.userEntraObjectId(), editUserDetailsForm.getFirstName(),
+                    editUserDetailsForm.getLastName(), editUserDetailsForm.getEmail()));
+            return "redirect:/admin/users/edit/" + profileId + "/details-check-answer";
+        }
         UserProfileDto user = userService.getUserProfileById(id).orElseThrow();
         model.addAttribute("user", user);
         model.addAttribute(ModelAttributes.PAGE_TITLE, "Edit user details - " + user.getFullName());
@@ -1617,6 +1672,89 @@ public class UserController {
         // Redirect to manage user page
         return "redirect:/admin/users/manage/" + UUID.fromString(id);
     }
+
+    @GetMapping("/users/edit/{id}/details-check-answer")
+    @PreAuthorize("@accessControlService.authenticatedUserHasPermission(T(uk.gov.justice.laa.portal.landingpage.entity.Permission).EDIT_USER_DETAILS)")
+    public String apiEditDetailsCheckAnswers(@PathVariable String id, Model model, HttpSession session) {
+        requireApiEditDetails();
+        UUID profileId = parseAssignmentId(id);
+        var draft = apiDetailsDraft(session, profileId);
+        if (draft == null) {
+            return "redirect:/admin/users/edit/" + profileId + "/details";
+        }
+        var profile = userProfileQueryService.getProfile(profileId);
+        apiAccountForEdit(profile);
+        if (!draft.entraObjectId().equals(profile.userEntraObjectId())) {
+            session.removeAttribute("apiEditUserDetails");
+            throw new AccessDeniedException("Profile identity changed");
+        }
+        EditUserDetailsForm form = new EditUserDetailsForm();
+        form.setFirstName(draft.firstName());
+        form.setLastName(draft.lastName());
+        form.setEmail(draft.email());
+        model.addAttribute("editUserDetailsForm", form);
+        populateApiEditDetailsModel(model, profile);
+        return "edit-user-details-check-answer";
+    }
+
+    @PostMapping("/users/edit/{id}/details-check-answer")
+    @PreAuthorize("@accessControlService.authenticatedUserHasPermission(T(uk.gov.justice.laa.portal.landingpage.entity.Permission).EDIT_USER_DETAILS)")
+    public String apiEditDetailsConfirm(@PathVariable String id, HttpSession session,
+                                        RedirectAttributes redirectAttributes) {
+        requireApiEditDetails();
+        UUID profileId = parseAssignmentId(id);
+        ApiEditUserDetailsDraft draft;
+        synchronized (org.springframework.web.util.WebUtils.getSessionMutex(session)) {
+            draft = apiDetailsDraft(session, profileId);
+            if (draft != null) {
+                session.removeAttribute("apiEditUserDetails");
+            }
+        }
+        if (draft == null) {
+            return "redirect:/admin/users/edit/" + profileId + "/details";
+        }
+        var profile = userProfileQueryService.getProfile(profileId);
+        if (!draft.entraObjectId().equals(profile.userEntraObjectId())) {
+            throw new AccessDeniedException("Profile identity changed");
+        }
+        if (!userProfileQueryService.updateDetails(new UpdateUserDetailsRequest(draft.entraObjectId(),
+                draft.firstName(), draft.lastName(), draft.email()))) {
+            log.warn("Data API did not accept user details update");
+            redirectAttributes.addFlashAttribute("errorMessage",
+                    "The user details could not be updated. Check the details and try again.");
+            return "redirect:/admin/users/manage/" + profileId;
+        }
+        redirectAttributes.addFlashAttribute("isEditUserSuccess", true);
+        return "redirect:/admin/users/manage/" + profileId;
+    }
+
+    private UserAccountSummaryView apiAccountForEdit(UserProfileDetailView profile) {
+        if (!"EXTERNAL".equals(profile.userType().name()) || profile.userEntraObjectId() == null) {
+            throw new UserDataApiClientException("User account details unavailable", 503);
+        }
+        return userProfileQueryService.getAccount(profile.userEntraObjectId());
+    }
+
+    private void populateApiEditDetailsModel(Model model, UserProfileDetailView profile) {
+        model.addAttribute("user", Map.of("id", profile.userProfileId()));
+        model.addAttribute("id", profile.userProfileId());
+        model.addAttribute("apiEditDetails", true);
+        model.addAttribute(ModelAttributes.PAGE_TITLE, "Edit user details - " + profile.fullName());
+    }
+
+    private void requireApiEditDetails() {
+        if (!manageUsersDataApiEnabled) {
+            throw new UserDataApiClientException("API user details editing is not enabled", 404);
+        }
+    }
+
+    private ApiEditUserDetailsDraft apiDetailsDraft(HttpSession session, UUID profileId) {
+        Object value = session.getAttribute("apiEditUserDetails");
+        return value instanceof ApiEditUserDetailsDraft draft && draft.profileId().equals(profileId) ? draft : null;
+    }
+
+    private record ApiEditUserDetailsDraft(UUID profileId, UUID entraObjectId, String firstName, String lastName,
+                                           String email) implements java.io.Serializable { }
 
     /**
      * Retrieves available apps for user and their currently assigned apps.
@@ -2478,6 +2616,7 @@ public class UserController {
         // Edit User Details Form
         session.removeAttribute("user");
         session.removeAttribute("editUserDetailsForm");
+        session.removeAttribute("apiEditUserDetails");
 
         // Edit User Apps/Roles Form
         session.removeAttribute("selectedApps");

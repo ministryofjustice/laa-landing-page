@@ -16,6 +16,16 @@
         </ol>
     </nav>
     <main class="govuk-main-wrapper" id="main-content">
+        <div th:if="${errorMessage}" class="govuk-error-summary" role="alert"
+             aria-labelledby="api-profile-error-title" data-module="govuk-error-summary">
+            <h2 class="govuk-error-summary__title" id="api-profile-error-title">There is a problem</h2>
+            <div class="govuk-error-summary__body"><p th:text="${errorMessage}"></p></div>
+        </div>
+        <div th:if="${isEditUserSuccess}" class="govuk-notification-banner govuk-notification-banner--success" role="status">
+            <div class="govuk-notification-banner__content">
+                <p class="govuk-notification-banner__heading">User details have been updated.</p>
+            </div>
+        </div>
         <div th:if="${roleAssignmentSuccess}" class="govuk-notification-banner govuk-notification-banner--success" role="status">
             <div class="govuk-notification-banner__content">
                 <p class="govuk-notification-banner__heading" th:text="${roleAssignmentSuccess}"></p>
@@ -29,36 +39,106 @@
             <a th:if="${showApiRoleAssignment}" class="govuk-button"
                th:href="@{/admin/users/manage/{id}/assign-roles(id=${profile.userProfileId()})}">Edit access</a>
         </div>
-        <h2 class="govuk-heading-m">User details</h2>
-        <p th:if="${canDeleteUser}" class="govuk-body">
-            <a class="govuk-link" th:href="@{/admin/users/manage/{id}/delete(id=${profile.userProfileId()})}">Delete user</a>
-        </p>
-        <dl class="govuk-summary-list">
-            <div class="govuk-summary-list__row">
-                <dt class="govuk-summary-list__key">Email address</dt>
-                <dd class="govuk-summary-list__value" th:text="${profile.email()}"></dd>
+        <div class="govuk-tabs" data-module="govuk-tabs">
+            <h2 class="govuk-tabs__title">Contents</h2>
+            <ul class="govuk-tabs__list">
+                <li class="govuk-tabs__list-item govuk-tabs__list-item--selected">
+                    <a class="govuk-tabs__tab" href="#user-details">User details</a>
+                </li>
+                <li class="govuk-tabs__list-item">
+                    <a class="govuk-tabs__tab" href="#services">Services</a>
+                </li>
+                <li class="govuk-tabs__list-item">
+                    <a class="govuk-tabs__tab" href="#offices">Offices</a>
+                </li>
+            </ul>
+            <div class="govuk-tabs__panel" id="user-details">
+                <div class="govuk-summary-card">
+                    <div class="govuk-summary-card__title-wrapper">
+                        <h2 class="govuk-summary-card__title">User details</h2>
+                        <ul th:if="${canDeleteUser}" class="govuk-summary-card__actions">
+                            <li class="govuk-summary-card__action">
+                                <a class="govuk-link" th:href="@{/admin/users/manage/{id}/delete(id=${profile.userProfileId()})}">Delete user</a>
+                            </li>
+                        </ul>
+                    </div>
+                    <div class="govuk-summary-card__content">
+                        <dl class="govuk-summary-list">
+                            <div class="govuk-summary-list__row">
+                                <dt class="govuk-summary-list__key">User type</dt>
+                                <dd class="govuk-summary-list__value" th:text="${profile.userType().name() == 'EXTERNAL' ? 'External' : 'Internal'}"></dd>
+                            </div>
+                            <div class="govuk-summary-list__row">
+                                <dt class="govuk-summary-list__key">Email address</dt>
+                                <dd class="govuk-summary-list__value" th:text="${profile.email()}"></dd>
+                            </div>
+                            <div class="govuk-summary-list__row" th:if="${profile.firmName() != null or profile.firmId() != null}">
+                                <dt class="govuk-summary-list__key">Firm</dt>
+                                <dd class="govuk-summary-list__value" th:text="${profile.firmName() ?: profile.firmId()}"></dd>
+                            </div>
+                            <div class="govuk-summary-list__row" th:if="${externalUser}">
+                                <dt class="govuk-summary-list__key">Multi-firm access</dt>
+                                <dd class="govuk-summary-list__value" th:text="${profile.multiFirmUser() ? 'Yes' : 'No'}"></dd>
+                            </div>
+                            <div class="govuk-summary-list__row" th:if="${profile.accountStatus() != null}">
+                                <dt class="govuk-summary-list__key">SiLAS Account Status</dt>
+                                <dd class="govuk-summary-list__value" th:text="${profile.accountStatus().getValue()}"></dd>
+                            </div>
+                        </dl>
+                    </div>
+                </div>
             </div>
-            <div class="govuk-summary-list__row">
-                <dt class="govuk-summary-list__key">User type</dt>
-                <dd class="govuk-summary-list__value" th:text="${profile.userType().name() == 'EXTERNAL' ? 'External' : 'Internal'}"></dd>
+            <div class="govuk-tabs__panel govuk-tabs__panel--hidden" id="services">
+                <div class="govuk-summary-card">
+                    <div class="govuk-summary-card__title-wrapper">
+                        <h2 class="govuk-summary-card__title">Services</h2>
+                    </div>
+                    <div class="govuk-summary-card__content">
+                        <dl class="govuk-summary-list" th:unless="${profile.roles().isEmpty()}">
+                            <div class="govuk-summary-list__row" th:each="role : ${profile.roles()}">
+                                <dt class="govuk-summary-list__key" th:text="${role.appName()}"></dt>
+                                <dd class="govuk-summary-list__value" th:text="${role.name()}"></dd>
+                            </div>
+                        </dl>
+                        <p class="govuk-body" th:if="${profile.roles().isEmpty()}">No roles assigned.</p>
+                    </div>
+                </div>
             </div>
-            <div class="govuk-summary-list__row" th:if="${profile.firmName() != null or profile.firmId() != null}">
-                <dt class="govuk-summary-list__key">Firm</dt>
-                <dd class="govuk-summary-list__value" th:text="${profile.firmName() ?: profile.firmId()}"></dd>
+            <div class="govuk-tabs__panel govuk-tabs__panel--hidden" id="offices">
+                <div class="govuk-summary-card">
+                    <div class="govuk-summary-card__title-wrapper">
+                        <h2 class="govuk-summary-card__title">Offices</h2>
+                    </div>
+                    <div class="govuk-summary-card__content">
+                        <p class="govuk-body" th:if="${profile.unrestrictedOfficeAccess()}">Access to all offices.</p>
+                        <p class="govuk-body" th:if="${!profile.unrestrictedOfficeAccess() and #lists.isEmpty(profile.offices())}">No offices assigned.</p>
+                        <table class="govuk-table" th:if="${!profile.unrestrictedOfficeAccess() and !#lists.isEmpty(profile.offices())}">
+                            <thead class="govuk-table__head">
+                                <tr class="govuk-table__row">
+                                    <th scope="col" class="govuk-table__header">Office address</th>
+                                    <th scope="col" class="govuk-table__header">Office account number</th>
+                                </tr>
+                            </thead>
+                            <tbody class="govuk-table__body">
+                                <tr class="govuk-table__row" th:each="office : ${profile.offices()}">
+                                    <td class="govuk-table__cell">
+                                        <span th:each="part : ${ {office.addressLine1(), office.addressLine2(), office.addressLine3(), office.city(), office.postCode()} }"
+                                              th:if="${!#strings.isEmpty(part)}" th:text="${part}" class="govuk-!-display-block"></span>
+                                    </td>
+                                    <td class="govuk-table__cell" th:text="${office.officeId()}"></td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
             </div>
-        </dl>
-        <h2 class="govuk-heading-m">Assigned roles</h2>
-        <p class="govuk-body" th:if="${profile.roles().isEmpty()}">No roles assigned.</p>
-        <ul class="govuk-list govuk-list--bullet" th:unless="${profile.roles().isEmpty()}">
-            <li th:each="role : ${profile.roles()}" th:text="${role.appName() == null ? role.name() : role.appName() + ' - ' + role.name()}"></li>
-        </ul>
-        <h2 class="govuk-heading-m">Offices</h2>
-        <p class="govuk-body" th:if="${profile.unrestrictedOfficeAccess()}">Access to all offices.</p>
-        <p class="govuk-body" th:if="${!profile.unrestrictedOfficeAccess() and #lists.isEmpty(profile.offices())}">No offices assigned.</p>
-        <ul class="govuk-list govuk-list--bullet"
-            th:if="${!profile.unrestrictedOfficeAccess() and !#lists.isEmpty(profile.offices())}">
-            <li th:each="office : ${profile.offices()}" th:text="${office.officeId()}"></li>
-        </ul>
+        </div>
+        <div class="govuk-grid-row">
+            <div class="govuk-grid-column-full">
+                <a class="govuk-button govuk-button--primary" data-module="govuk-button"
+                   th:href="@{/admin/users(backButton=true)}">Go back to manage your users</a>
+            </div>
+        </div>
     </main>
 </body>
 </html>

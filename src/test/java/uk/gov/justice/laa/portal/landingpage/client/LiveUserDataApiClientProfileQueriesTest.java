@@ -7,6 +7,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
+import uk.gov.justice.laa.datauserapi.contracts.request.UpdateUserDetailsRequest;
 import uk.gov.justice.laa.portal.landingpage.service.OboTokenService;
 
 import java.util.UUID;
@@ -118,6 +119,30 @@ class LiveUserDataApiClientProfileQueriesTest {
         var command = new RoleAssignmentContract.Command(BOB_ID, java.util.List.of(BILLING_ID));
         assertThatThrownBy(() -> client.assignAppRoles("alice-login-token", "alice-oid", "cid", command))
                 .isInstanceOfSatisfying(UserDataApiClientException.class, e -> assertThat(e.getStatusCode()).isEqualTo(403));
+        server.verify();
+    }
+
+    @Test
+    void readsAccountAndSubmitsDetailsUsingDelegatedApi() {
+        server.expect(requestTo("https://data-api.example/api/v1/queries/users/" + BOB_ID))
+                .andExpect(method(HttpMethod.GET))
+                .andExpect(header("X-Correlation-ID", "cid"))
+                .andRespond(withSuccess("""
+                    {"userAccount":{"userEntraObjectId":"%s","email":"bob@example.test",
+                    "firstName":"Bob","lastName":"Smith"}}
+                    """.formatted(BOB_ID), MediaType.APPLICATION_JSON));
+        server.expect(requestTo("https://data-api.example/api/v1/commands/users/update-details"))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(header("X-Correlation-ID", "cid"))
+                .andExpect(content().json("""
+                    {"userEntraObjectId":"%s","firstName":"Robert","lastName":"Smith","email":"bob@example.test"}
+                    """.formatted(BOB_ID), org.springframework.test.json.JsonCompareMode.STRICT))
+                .andRespond(withSuccess("{\"success\":true}", MediaType.APPLICATION_JSON));
+
+        assertThat(client.queryUserAccount("alice-login-token", "alice-oid", "cid", BOB_ID).userAccount().firstName())
+                .isEqualTo("Bob");
+        assertThat(client.updateUserDetails("alice-login-token", "alice-oid", "cid",
+                new UpdateUserDetailsRequest(BOB_ID, "Robert", "Smith", "bob@example.test")).success()).isTrue();
         server.verify();
     }
 }

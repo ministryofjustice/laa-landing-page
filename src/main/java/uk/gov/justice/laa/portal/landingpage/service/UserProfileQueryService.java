@@ -7,6 +7,8 @@ import org.springframework.security.oauth2.client.web.OAuth2AuthorizedClientRepo
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClientException;
 import uk.gov.justice.laa.datauserapi.contracts.response.UserProfileDetailView;
+import uk.gov.justice.laa.datauserapi.contracts.response.UserAccountSummaryView;
+import uk.gov.justice.laa.datauserapi.contracts.request.UpdateUserDetailsRequest;
 import uk.gov.justice.laa.portal.landingpage.client.RoleAssignmentContract;
 import uk.gov.justice.laa.portal.landingpage.client.UserDataApiClient;
 import uk.gov.justice.laa.portal.landingpage.client.UserDataApiClientException;
@@ -52,6 +54,25 @@ public class UserProfileQueryService {
             throw unavailable();
         }
         return profile;
+    }
+
+    public UserAccountSummaryView getAccount(UUID entraObjectId) {
+        var result = call((token, oid, cid) -> userDataApiClient.queryUserAccount(token, oid, cid, entraObjectId));
+        if (result == null || result.userAccount() == null
+                || !entraObjectId.toString().equalsIgnoreCase(result.userAccount().userEntraObjectId())
+                || result.userAccount().firstName() == null || result.userAccount().lastName() == null
+                || result.userAccount().email() == null) {
+            throw unavailable();
+        }
+        return result.userAccount();
+    }
+
+    public boolean updateDetails(UpdateUserDetailsRequest request) {
+        var result = call((token, oid, cid) -> userDataApiClient.updateUserDetails(token, oid, cid, request));
+        if (result == null) {
+            throw unavailable();
+        }
+        return result.success();
     }
 
     public List<RoleAssignmentContract.Role> assignableRoles(UUID profileId) {
