@@ -78,7 +78,7 @@ ext['logback.version'] = '1.6.5'
 dependencyManagement {
     dependencies {
         // CVE-2026-76183
-        dependencySet(group: 'org.apache.tomcat.embed', version: '11.0.27') {
+        dependencySet(group: 'org.apache.tomcat.embed', version: '11.0.29') {
             entry 'tomcat-embed-core'
             entry 'tomcat-embed-el'
             entry 'tomcat-embed-websocket'
@@ -106,14 +106,14 @@ dependencyManagement {
         }
         dependency 'com.google.guava:guava:33.8.0-jre'
         dependency 'org.apache.qpid:proton-j:0.35.0'
-        dependency 'org.postgresql:postgresql:42.7.14'
+        dependency 'org.postgresql:postgresql:42.7.15'
     }
 }
 
 dependencies {
     constraints {
         checkstyle 'commons-beanutils:commons-beanutils:1.11.0'
-        checkstyle 'org.codehaus.plexus:plexus-utils:3.6.1'
+        checkstyle 'org.codehaus.plexus:plexus-utils:4.2.0'
         testImplementation 'org.apache.commons:commons-compress:1.28.0'
         testRuntimeOnly 'org.objenesis:objenesis:3.6'
     }
@@ -133,7 +133,7 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-validation'
     implementation 'org.springframework.boot:spring-boot-starter-actuator'
     implementation 'io.sentry:sentry-spring-boot-4:8.62.0'
-    implementation 'org.slf4j:jcl-over-slf4j:2.0.16'
+    implementation 'org.slf4j:jcl-over-slf4j:2.0.20'
 
     // Thymeleaf Security Integration for Spring Security 6+
     implementation 'org.thymeleaf.extras:thymeleaf-extras-springsecurity6'
@@ -170,7 +170,7 @@ dependencies {
     implementation "org.springdoc:springdoc-openapi-starter-webmvc-ui:${springDocVersion}"
     implementation 'org.hibernate.validator:hibernate-validator'
     implementation 'org.apache.httpcomponents.client5:httpclient5'
-    implementation 'org.modelmapper:modelmapper:3.2.6'
+    implementation 'org.modelmapper:modelmapper:3.2.8'
 
     // Tablesaw Data Processing Engine
     implementation 'tech.tablesaw:tablesaw-core:0.44.4'
