@@ -5,13 +5,16 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.PageRequest;
+import uk.gov.justice.laa.portal.landingpage.config.JpaConfig;
 import uk.gov.justice.laa.portal.landingpage.entity.Announcement;
 import uk.gov.justice.laa.portal.landingpage.entity.AnnouncementLevel;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 @DataJpaTest
+@Import(JpaConfig.class)
 class AnnouncementRepositoryIntegrationTest extends BaseRepositoryTest {
 
     @Autowired
