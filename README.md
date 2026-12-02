@@ -337,6 +337,7 @@ and submits forms, and the app is only used for the scan.
 | ENABLE_DISTRIBUTED_DB_LOCKING                 | Enable or distributed DB row locking (true/false). Setting the flag to false will let all the nodes run the process. True will let only one node to run the process  |
 | FIRM_CACHE_CLEAR_SCHEDULE                     | The cron value to define how often the firms cache should be cleared.                                                                                                |
 | APPS_CACHE_CLEAR_SCHEDULE                     | The cron value to define how often the apps cache should be cleared.                                                                                                 |
+| UNAUTHENTICATED_LANDING_PAGE_ENABLED          | Set to `true` to show the unauthenticated start page. Defaults to `false`, preserving the existing Azure sign-in flow. |
 | FEATURE_FLAG_USER_DELETE_DATA_API             | Routes Manage User and User Audit deletion through laa-data-user-api when true; the legacy path remains active when false. Also enable USER_DATA_API_CALLS_ENABLED. |
 | USER_DATA_API_CALLS_ENABLED                   | Enables outbound calls to laa-data-user-api; required when FEATURE_FLAG_USER_DELETE_DATA_API is true.                                                               |
 | POLLING_ENABLED                               | true/false. Setting the flag to true will sync the internal users. Enable ENABLE_DISTRIBUTED_DB_LOCKING to avoid duplicate run by nodes.                             |

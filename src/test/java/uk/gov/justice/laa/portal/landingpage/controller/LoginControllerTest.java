@@ -26,6 +26,7 @@ import org.springframework.core.MethodParameter;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClient;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.ui.ConcurrentModel;
 import org.springframework.ui.Model;
@@ -92,6 +93,7 @@ class LoginControllerTest {
 
     @Test
     void givenUnauthenticatedUser_thenRedirectsToStart() {
+        ReflectionTestUtils.setField(controller, "unauthenticatedStartPageEnabled", true);
 
         // Arrange
         Model model = new ConcurrentModel();
@@ -102,6 +104,11 @@ class LoginControllerTest {
         // Assert
         assertThat(viewIndex).isEqualTo("redirect:/start");
         assertThat(model.getAttribute("successMessage")).isNull();
+    }
+
+    @Test
+    void givenFeatureFlagStartPageDisabled_thenAnonymousUserRedirectsToHome() {
+        assertThat(controller.index(null)).isEqualTo("redirect:/home");
     }
 
     @Test
@@ -122,6 +129,7 @@ class LoginControllerTest {
     void givenAuthenticatedUser_thenRedirectsToHome() {
 
         // Arrange
+        ReflectionTestUtils.setField(controller, "unauthenticatedStartPageEnabled", true);
         Model model = new ConcurrentModel();
         when(authentication.isAuthenticated()).thenReturn(true);
 
