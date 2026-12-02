@@ -80,6 +80,7 @@ class DataProviderServiceIntegrationTest {
         .withDatabaseName("test_db")
         .withUsername("postgres")
         .withPassword("password")
+        .withCommand("postgres", "-c", "max_connections=300")
         .withStartupTimeout(java.time.Duration.ofMinutes(3));
 
     @Autowired
