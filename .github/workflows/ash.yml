@@ -19,10 +19,37 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  changes:
+    name: Detect ASH changes
+    if: ${{ github.event_name == 'pull_request' && github.actor != 'dependabot[bot]' }}
+    runs-on: ubuntu-latest
+    outputs:
+      scan: ${{ steps.changes.outputs.scan }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Detect Markdown-only changes
+        id: changes
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if git cat-file -e "$BASE_SHA:.github/scripts/ash_scan_required.py"; then
+            git show "$BASE_SHA:.github/scripts/ash_scan_required.py" > "$RUNNER_TEMP/ash_scan_required.py"
+            scan=$(python3 "$RUNNER_TEMP/ash_scan_required.py" "$BASE_SHA")
+            echo "scan=$scan" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::ASH change detector unavailable on the base commit; running the scan."
+            echo "scan=true" >> "$GITHUB_OUTPUT"
+          fi
+
   ash:
     # Skip for Dependabot PRs - SAST on a GitHub Actions version bump adds little, and
     # the SARIF upload is not permitted for Dependabot. Scheduled/push runs cover main.
-    if: ${{ github.actor != 'dependabot[bot]' }}
+    needs: changes
+    if: ${{ !cancelled() && github.actor != 'dependabot[bot]' && (github.event_name != 'pull_request' || needs.changes.result != 'success' || needs.changes.outputs.scan != 'false') }}
     uses: awslabs/automated-security-helper/.github/workflows/run-ash-security-scan.yml@f356ca77388a4c58bcf25d904a21121ab8872a66 # v3.8.0
     permissions:
       actions: read # Required for CodeQL action API access during SARIF upload in the called workflow
@@ -52,10 +79,10 @@ jobs:
   check-ash-findings:
     name: Check ASH Findings
     runs-on: ubuntu-latest
-    needs: ash
+    needs: [ash, changes]
     # always() so a failed (not skipped) ash job is still gated; drop out for Dependabot
     # PRs where ash is skipped and no results artifact exists.
-    if: ${{ always() && github.actor != 'dependabot[bot]' }}
+    if: ${{ always() && !cancelled() && github.actor != 'dependabot[bot]' && (github.event_name != 'pull_request' || needs.changes.result != 'success' || needs.changes.outputs.scan != 'false') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
