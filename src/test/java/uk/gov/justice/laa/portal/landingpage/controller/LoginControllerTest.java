@@ -1,6 +1,7 @@
 package uk.gov.justice.laa.portal.landingpage.controller;
 
 import java.io.IOException;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
@@ -23,7 +24,9 @@ import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.modelmapper.ModelMapper;
 import org.springframework.core.MethodParameter;
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClient;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -109,6 +112,21 @@ class LoginControllerTest {
     @Test
     void givenFeatureFlagStartPageDisabled_thenAnonymousUserRedirectsToHome() {
         assertThat(controller.index(null)).isEqualTo("redirect:/home");
+        assertThat(controller.index(anonymousAuthentication())).isEqualTo("redirect:/home");
+        assertThat(controller.index(authentication)).isEqualTo("redirect:/home");
+    }
+
+    @Test
+    void givenFeatureFlagStartPageEnabled_thenNullAndAnonymousAuthenticationRedirectToStart() {
+        ReflectionTestUtils.setField(controller, "unauthenticatedStartPageEnabled", true);
+
+        assertThat(controller.index(null)).isEqualTo("redirect:/start");
+        assertThat(controller.index(anonymousAuthentication())).isEqualTo("redirect:/start");
+    }
+
+    private Authentication anonymousAuthentication() {
+        return new AnonymousAuthenticationToken("key", "anonymousUser",
+                List.of(new SimpleGrantedAuthority("ROLE_ANONYMOUS")));
     }
 
     @Test

@@ -50,11 +50,13 @@ public class LoginController {
 
     @GetMapping("/")
     public String index(Authentication authentication) {
-        if (!unauthenticatedStartPageEnabled || (authentication != null && authentication.isAuthenticated()
-                && !(authentication instanceof AnonymousAuthenticationToken))) {
-            return "redirect:/home";
+        if (unauthenticatedStartPageEnabled) {
+            if (authentication == null || !authentication.isAuthenticated()
+                    || authentication instanceof AnonymousAuthenticationToken) {
+                return "redirect:/start";
+            }
         }
-        return "redirect:/start";
+        return "redirect:/home";
     }
 
     /**
