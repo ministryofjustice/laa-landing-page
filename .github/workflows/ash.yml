@@ -61,11 +61,7 @@ jobs:
       # local mode avoids ASH building its container image, which pulls from public.ecr.aws and gets 429s
       ash-mode: local
       config: .ash/ash.yaml
-      # NOTE: currently a no-op upstream - run-ash-security-scan.yml evaluates
-      # `inputs.fail-on-findings == 'true'`, a boolean-vs-string compare that is
-      # always false, so ASH always runs with --no-fail-on-findings. The
-      # check-ash-findings job below is the real gate. Left set to true for intent
-      # and in case upstream fixes the comparison.
+      # The required check below also verifies the results and scanner status.
       fail-on-findings: true
       collect-junit-xml-report: false
       collect-sarif-report: false
@@ -80,8 +76,7 @@ jobs:
     name: Check ASH Findings
     runs-on: ubuntu-latest
     needs: [ash, changes]
-    # always() so a failed (not skipped) ash job is still gated; drop out for Dependabot
-    # PRs where ash is skipped and no results artifact exists.
+    # Run after scan failures, but skip Dependabot and Markdown-only PRs.
     if: ${{ always() && !cancelled() && github.actor != 'dependabot[bot]' && (github.event_name != 'pull_request' || needs.changes.result != 'success' || needs.changes.outputs.scan != 'false') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -95,76 +90,16 @@ jobs:
 
       - name: Verify ASH findings
         shell: bash
+        env:
+          ASH_RESULT: ${{ needs.ash.result }}
         run: |
-          set -euo pipefail
-
-          output_dir="${{ github.workspace }}/.ash/ash_output"
-          results_json="$output_dir/ash_aggregated_results.json"
-
-          echo "ASH output files:"
-          find "$output_dir" -maxdepth 2 -type f 2>/dev/null | sort || true
-          echo
-
-          # Fail closed: no machine-readable results means the scan did not
-          # complete, and the pipeline must not pass silently.
-          if [ ! -f "$results_json" ]; then
-            echo "::error::ASH did not produce $results_json - failing closed."
-            exit 1
-          fi
-
-          # The severity gate is configured in .ash/ash.yaml
-          # (global_settings.severity_threshold). ASH's own "actionable" count is
-          # the number of findings at or above that threshold, so gate on it
-          # directly rather than re-deriving severity ranking here.
-          actionable=$(jq -r '.metadata.summary_stats.actionable // 0' "$results_json")
-          total=$(jq -r '.metadata.summary_stats.total // 0' "$results_json")
-
-          echo "Findings by severity (after suppressions):"
-          jq -r '(.metadata.summary_stats.severity_counts // {})
-                 | to_entries[] | "  \(.key): \(.value)"' "$results_json"
-          echo "Total findings: $total"
-          echo "Actionable findings (at or above configured threshold): $actionable"
-          echo
-
-          # A scanner that errored or is missing its dependencies leaves a
-          # coverage gap - treat that as a failure, not a pass. Local mode reports the
-          # disabled cdk-nag/cfn-nag as MISSING, so only the scanners enabled in
-          # .ash/ash.yaml must have PASSED; any other scanner only fails on ERROR.
-          broken=$(jq -r --argjson req '["checkov","grype","opengrep","syft"]' '
-                    [ (.scanner_results // {}) as $s
-                      | ($req[] as $k | ($s[$k].status // "ABSENT") as $st
-                         | select($st != "PASSED") | "\($k) (\($st))"),
-                        ($s | to_entries[]
-                         | select(.value.status == "ERROR" and ((.key as $k | $req | index($k)) | not))
-                         | "\(.key) (ERROR)") ] | join(", ")' "$results_json")
-
-          rc=0
-
-          if [ "$actionable" -gt 0 ]; then
-            echo "::error::ASH reported $actionable actionable finding(s) at or above the configured severity threshold."
-            echo "Scanners with actionable findings:"
-            jq -r '.scanner_results // {}
-                   | to_entries[]
-                   | select((.value.actionable_finding_count // 0) > 0)
-                   | "  \(.key): \(.value.actionable_finding_count)"' "$results_json"
-            rc=1
-          fi
-
-          if [ -n "$broken" ]; then
-            echo "::error::ASH scanner(s) did not run cleanly: $broken"
-            rc=1
-          fi
-
-          if [ "$rc" -eq 0 ]; then
-            echo "✅ No actionable ASH findings; all enabled scanners executed."
-          fi
-
-          exit "$rc"
+          bash .github/scripts/check_ash_findings.sh \
+            "$GITHUB_WORKSPACE/.ash/ash_output/ash_aggregated_results.json" "$ASH_RESULT"
 
   upload-sarif:
     name: Upload ASH SARIF
     needs: ash
-    if: ${{ github.actor != 'dependabot[bot]' && github.event_name != 'pull_request' }}
+    if: ${{ always() && !cancelled() && needs.ash.result != 'skipped' && github.actor != 'dependabot[bot]' && github.event_name != 'pull_request' }}
     runs-on: ubuntu-latest
     permissions:
       actions: read
