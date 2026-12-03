@@ -52,12 +52,11 @@
                 .replace(uuidPattern, '/{ID}');
             const safeLocation = window.location.origin + safePath;
             const safeReferrer = document.referrer ? document.referrer.replace(uuidPattern, '/{ID}') : '';
-            gtag ('set',{
+
+            const gtagConfigCookie = { cookie_domain: window.location.hostname,
                 page_location: safeLocation,
                 page_referrer: safeReferrer,
-                page_title: safePath
-            });
-            const gtagConfigCookie = { cookie_domain: window.location.hostname };
+                page_title: safePath};
             gtag('config', /*[[${googleAnalyticsPropertyId}]]*/, gtagConfigCookie);
         </script>
     </th:block>
