@@ -1173,6 +1173,78 @@ public class ManageUsersTest extends BaseFrontEndTest {
     }
 
     @Test
+    @DisplayName("Firm User Manager can delegate firm access to a newly created multi-firm user")
+    void delegateFirmAccessToNewMultiFirmUserAsFirmAdmin() {
+        final List<String> services = List.of(
+                "Test LAA App Four"
+        );
+
+        final List<String> roles = List.of(
+                "Test LAA App Four Role One Access"
+        );
+
+        final List<String> offices = List.of(
+                "THREE"
+        );
+
+        // Global Admin creates the multi-firm user
+        ManageUsersPage manageUsersPage =
+                loginAndGetManageUsersPage(TestUser.GLOBAL_ADMIN);
+
+        final String email =
+                manageUsersPage.createMultiFirmProviderUserWithoutFirm();
+
+        manageUsersPage.clickAndConfirmSignOut();
+
+        // Firm User Manager delegates access
+        manageUsersPage =
+                loginAndGetManageUsersPage(TestUser.FIRM_USER_MANAGER);
+
+        manageUsersPage.delegateFirmAccessAsFirmUserManager(
+                email,
+                services,
+                roles,
+                offices
+        );
+
+        assertThat(
+                page.locator(".govuk-panel__title")
+                        .filter(new Locator.FilterOptions()
+                                .setHasText("Setup complete"))
+        ).isVisible();
+
+        assertThat(
+                page.locator(".govuk-panel__body")
+                        .filter(new Locator.FilterOptions()
+                                .setHasText("access and permissions have been added"))
+        ).isVisible();
+
+        manageUsersPage.clickGoBackToManageUsers();
+        page.waitForLoadState(LoadState.DOMCONTENTLOADED);
+
+        assertTrue(
+                manageUsersPage.searchAndVerifyUser(email),
+                "Multi-firm user should appear after firm access has been delegated"
+        );
+
+        manageUsersPage.clickUserLink(email);
+        page.waitForLoadState(LoadState.DOMCONTENTLOADED);
+
+        manageUsersPage.assertMultiFirmAccess("Yes");
+
+        manageUsersPage.clickServicesTab();
+        manageUsersPage.verifySelectedUserServices(roles);
+
+        manageUsersPage.clickOfficesTab();
+
+        assertThat(
+                page.locator(".govuk-summary-card")
+                        .filter(new Locator.FilterOptions()
+                                .setHasText("Automation Office 1, City1, 12345"))
+        ).isVisible();
+    }
+
+    @Test
     @DisplayName("Revoked multi-firm user can log in but has no delegated service access")
     void revokeDelegatedFirmAccessFromMultiFirmUser() {
         final String firmCode = "90001";
