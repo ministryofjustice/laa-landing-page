@@ -50,7 +50,8 @@ public class BaseRepositoryTest {
     public static final PostgreSQLContainer<?> postgresServer = new PostgreSQLContainer<>("postgres:16-alpine")
             .withDatabaseName("test_db")
             .withUsername("postgres")
-            .withPassword("password");
+            .withPassword("password")
+            .withCommand("postgres", "-c", "max_connections=300");
 
     static {
         postgresServer.start();

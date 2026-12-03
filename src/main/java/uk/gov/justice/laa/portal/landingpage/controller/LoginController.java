@@ -4,6 +4,7 @@ import java.util.Set;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.Authentication;
@@ -39,6 +40,9 @@ public class LoginController {
     private final LoginService loginService;
     private final UserService userService;
 
+    @Value("${feature.flag.unauthenticated-landing-page:false}")
+    private boolean unauthenticatedStartPageEnabled;
+
     public LoginController(LoginService loginService, UserService userService) {
         this.loginService = loginService;
         this.userService = userService;
@@ -46,11 +50,14 @@ public class LoginController {
 
     @GetMapping("/")
     public String index(Authentication authentication) {
-        if (authentication != null && authentication.isAuthenticated()
-                && !(authentication instanceof AnonymousAuthenticationToken)) {
-            return "redirect:/home";
+        boolean isUnauthenticated = authentication == null || !authentication.isAuthenticated()
+                || authentication instanceof AnonymousAuthenticationToken;
+
+        if (isUnauthenticated && unauthenticatedStartPageEnabled) {
+            return "redirect:/start";
         }
-        return "redirect:/start";
+
+        return "redirect:/home";
     }
 
     /**
