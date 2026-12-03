@@ -1,11 +1,14 @@
 package uk.gov.justice.laa.portal.landingpage.controller;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.test.context.TestPropertySource;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.view;
 
+@TestPropertySource(properties = "FEATURE_FLAG_UNAUTHENTICATED_LANDING_PAGE_ENABLED=true")
 public class UnauthenticatedTest extends BaseIntegrationTest {
 
     @Test
@@ -13,6 +16,13 @@ public class UnauthenticatedTest extends BaseIntegrationTest {
         this.mockMvc
                 .perform(get("/admin/users"))
                 .andExpect(status().is3xxRedirection());
+    }
+
+    @Test
+    void shouldShowStartPage() throws Exception {
+        this.mockMvc.perform(get("/start"))
+                .andExpect(status().isOk())
+                .andExpect(view().name("start"));
     }
 
     @Test

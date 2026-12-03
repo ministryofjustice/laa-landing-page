@@ -19,8 +19,14 @@
             <strong><a th:href="@{/logout/confirmation}" style="display: inline;" class="moj-header__link"><span>Sign
                 out</span></a></strong>
         </div>
-        <div sec:authorize="!isAuthenticated()" class="logout">
-            <strong><a th:href="@{/signin}" style="display: inline;" class="moj-header__link"><span>Signin</span></a></strong>
+        <div class="moj-header__content" sec:authorize="!isAuthenticated()">
+            <nav class="moj-header__navigation" aria-label="Account navigation">
+                <ul class="moj-header__navigation-list">
+                    <li class="moj-header__navigation-item">
+                        <a th:href="@{/signin}" class="moj-header__navigation-link">Sign in</a>
+                    </li>
+                </ul>
+            </nav>
         </div>
     </div>
 </header>

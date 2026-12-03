@@ -140,6 +140,7 @@ class StaticPagesControllerTest {
         "https://laa-sign-in.external-identity.service.justice.gov.uk"
     })
     void start_shouldReturnCorrectTemplateAndSetModel(String externalIdentityServiceLink) {
+        ReflectionTestUtils.setField(staticPagesController, "unauthenticatedStartPageEnabled", true);
         ReflectionTestUtils.setField(staticPagesController, "externalIdentityServiceLink", externalIdentityServiceLink);
         model.addAttribute("existingAttribute", "existingValue");
 
@@ -149,6 +150,11 @@ class StaticPagesControllerTest {
         assertThat(model.getAttribute(ModelAttributes.PAGE_TITLE)).isEqualTo("Start");
         assertThat(model.getAttribute("externalIdentityServiceLink")).isEqualTo(externalIdentityServiceLink);
         assertThat(model.getAttribute("existingAttribute")).isEqualTo("existingValue");
+    }
+
+    @Test
+    void start_shouldRedirectToHomeWhenDisabled() {
+        assertThat(staticPagesController.start(model)).isEqualTo("redirect:/home");
     }
 
     @Test

@@ -21,6 +21,9 @@ public class StaticPagesController {
     @Value("${app.external-identity-service-link}")
     private String externalIdentityServiceLink;
 
+    @Value("${feature.flag.unauthenticated-landing-page:false}")
+    private boolean unauthenticatedStartPageEnabled;
+
     private final AnnouncementRepository announcementRepository;
 
     public StaticPagesController(AnnouncementRepository announcementRepository) {
@@ -41,6 +44,9 @@ public class StaticPagesController {
 
     @GetMapping("/start")
     public String start(Model model) {
+        if (!unauthenticatedStartPageEnabled) {
+            return "redirect:/home";
+        }
         model.addAttribute(ModelAttributes.PAGE_TITLE, "Start");
         model.addAttribute("externalIdentityServiceLink", externalIdentityServiceLink);
         model.addAttribute("announcements", announcementRepository.findActiveAnnouncements(

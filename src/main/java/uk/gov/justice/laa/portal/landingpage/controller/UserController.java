@@ -237,7 +237,7 @@ public class UserController {
                     firmSearchForm, showFirmAdmins, showMultiFirmUsers);
         }
 
-        String successMessage = (String) session.getAttribute("successMessage");
+        String successMessage = getObjectFromHttpSession(session, "successMessage", String.class).orElse(null);
         if (successMessage != null) {
             model.addAttribute("successMessage", successMessage);
             // Clear the success message from the session to avoid showing it again
@@ -272,7 +272,7 @@ public class UserController {
 
         // If firmSearchForm is already populated from session (e.g., validation
         // errors), keep it
-        FirmSearchForm existingForm = (FirmSearchForm) session.getAttribute("firmSearchForm");
+        FirmSearchForm existingForm = getObjectFromHttpSession(session, "firmSearchForm", FirmSearchForm.class).orElse(null);
         if (existingForm != null) {
             firmSearchForm = existingForm;
             session.removeAttribute("firmSearchForm");
@@ -717,7 +717,7 @@ public class UserController {
         if (optionalUser.isEmpty()) {
             throw new RuntimeException("User not found.");
         }
-        UUID deleteReasonId = (UUID) session.getAttribute("deleteReasonId");
+        UUID deleteReasonId = getObjectFromHttpSession(session, "deleteReasonId", UUID.class).orElse(null);
 
         redirectAttributes.addAttribute("id", id);
         if (deleteReasonId == null) {
@@ -749,7 +749,7 @@ public class UserController {
         if (optionalUser.isEmpty()) {
             throw new RuntimeException("User not found.");
         }
-        UUID deleteReasonId = (UUID) session.getAttribute("deleteReasonId");
+        UUID deleteReasonId = getObjectFromHttpSession(session, "deleteReasonId", UUID.class).orElse(null);
         redirectAttributes.addAttribute("id", id);
         if (deleteReasonId == null) {
             return "redirect:/admin/users/manage/{id}/delete/reason";
@@ -1139,11 +1139,11 @@ public class UserController {
     @GetMapping("/user/create/details")
     @PreAuthorize("@accessControlService.authenticatedUserHasPermission(T(uk.gov.justice.laa.portal.landingpage.entity.Permission).CREATE_EXTERNAL_USER)")
     public String createUser(UserDetailsForm userDetailsForm, HttpSession session, Model model) {
-        EntraUserDto user = (EntraUserDto) session.getAttribute("user");
+        EntraUserDto user = getObjectFromHttpSession(session, "user", EntraUserDto.class).orElse(null);
         if (Objects.isNull(user)) {
             user = new EntraUserDto();
         }
-        UserType selectedUserType = (UserType) session.getAttribute("selectedUserType");
+        UserType selectedUserType = getObjectFromHttpSession(session, "selectedUserType", UserType.class).orElse(null);
         model.addAttribute("selectedUserType", selectedUserType);
         // If user is already in session, populate the form with existing user details
         userDetailsForm = UserUtils.populateUserDetailsFormWithSession(userDetailsForm, user, session);
@@ -1169,7 +1169,7 @@ public class UserController {
             @Valid UserDetailsForm userDetailsForm, BindingResult result,
             HttpSession session, Model model) {
 
-        EntraUserDto user = (EntraUserDto) session.getAttribute("user");
+        EntraUserDto user = getObjectFromHttpSession(session, "user", EntraUserDto.class).orElse(null);
         if (Objects.isNull(user)) {
             user = new EntraUserDto();
         }
@@ -1195,7 +1195,7 @@ public class UserController {
         if (result.hasErrors()) {
             log.debug("Validation errors occurred while creating user: {}", result.getAllErrors());
 
-            Model modelFromSession = (Model) session.getAttribute("createUserDetailsModel");
+            Model modelFromSession = getObjectFromHttpSession(session, "createUserDetailsModel", Model.class).orElse(null);
             if (modelFromSession == null) {
                 return "redirect:/admin/user/create/details";
             }
@@ -1224,13 +1224,13 @@ public class UserController {
     @PreAuthorize("@accessControlService.authenticatedUserHasPermission(T(uk.gov.justice.laa.portal.landingpage.entity.Permission).CREATE_EXTERNAL_USER)")
     public String createUserMultiFirm(MultiFirmForm multiFirmForm, HttpSession session, Model model) {
         // Check if multi-firm feature is enabled
-        EntraUserDto user = (EntraUserDto) session.getAttribute("user");
+        EntraUserDto user = getObjectFromHttpSession(session, "user", EntraUserDto.class).orElse(null);
         if (Objects.isNull(user)) {
             return "redirect:/admin/user/create/details";
         }
 
         // Pre-populate form with value from session if it exists
-        Boolean isMultiFirmUser = (Boolean) session.getAttribute("isMultiFirmUser");
+        Boolean isMultiFirmUser = getObjectFromHttpSession(session, "isMultiFirmUser", Boolean.class).orElse(null);
         if (isMultiFirmUser != null) {
             multiFirmForm.setMultiFirmUser(isMultiFirmUser);
         }
@@ -1259,7 +1259,7 @@ public class UserController {
         }
 
         // Update user in session with multi-firm flag
-        EntraUserDto user = (EntraUserDto) session.getAttribute("user");
+        EntraUserDto user = getObjectFromHttpSession(session, "user", EntraUserDto.class).orElse(null);
         if (Objects.isNull(user)) {
             return "redirect:/admin/user/create/details";
         }
@@ -1282,17 +1282,18 @@ public class UserController {
     public String createUserFirm(FirmSearchForm firmSearchForm, HttpSession session, Model model,
             @RequestParam(value = "firmSearchResultCount", defaultValue = "10") Integer count) {
 
-        Boolean isMultiFirmUser = (Boolean) session.getAttribute("isMultiFirmUser");
+        Boolean isMultiFirmUser = getObjectFromHttpSession(session, "isMultiFirmUser", Boolean.class).orElse(null);
 
         // If firmSearchForm is already populated from session (e.g., validation
         // errors), keep it
-        FirmSearchForm existingForm = (FirmSearchForm) session.getAttribute("firmSearchForm");
+        FirmSearchForm existingForm = getObjectFromHttpSession(session, "firmSearchForm", FirmSearchForm.class).orElse(null);
         if (existingForm != null) {
             firmSearchForm = existingForm;
         } else if (session.getAttribute("firm") != null) {
             // Grab firm search details from session firm if coming here from the
             // confirmation screen.
-            FirmDto firm = (FirmDto) session.getAttribute("firm");
+            FirmDto firm = getObjectFromHttpSession(session, "firm", FirmDto.class)
+                    .orElseThrow(CreateUserDetailsIncompleteException::new);
             firmSearchForm = FirmSearchForm.builder()
                     .selectedFirmId(firm.getId())
                     .firmSearch(firm.getName())
@@ -1314,7 +1315,7 @@ public class UserController {
 
         if (result.hasErrors()) {
             log.debug("Validation errors occurred while searching for firm: {}", result.getAllErrors());
-            Boolean isMultiFirmUser = (Boolean) session.getAttribute("isMultiFirmUser");
+            Boolean isMultiFirmUser = getObjectFromHttpSession(session, "isMultiFirmUser", Boolean.class).orElse(null);
             boolean showSkipFirmSelection = Boolean.TRUE.equals(isMultiFirmUser) && !createUserDataApiEnabled();
             model.addAttribute("showSkipFirmSelection", showSkipFirmSelection);
             // Store the form in session to preserve input on redirect
@@ -1374,16 +1375,16 @@ public class UserController {
                 .orElseThrow(CreateUserDetailsIncompleteException::new);
         model.addAttribute("user", user);
 
-        FirmDto selectedFirm = (FirmDto) session.getAttribute("firm");
+        FirmDto selectedFirm = getObjectFromHttpSession(session, "firm", FirmDto.class).orElse(null);
         if (selectedFirm == null && createUserDataApiEnabled()) {
             return "redirect:/admin/user/create/firm";
         }
         model.addAttribute("firm", selectedFirm);
 
-        boolean isUserManager = (boolean) session.getAttribute("isUserManager");
+        boolean isUserManager = getObjectFromHttpSession(session, "isUserManager", Boolean.class).orElse(false);
         model.addAttribute("isUserManager", isUserManager);
 
-        Boolean isMultiFirmUser = (Boolean) session.getAttribute("isMultiFirmUser");
+        Boolean isMultiFirmUser = getObjectFromHttpSession(session, "isMultiFirmUser", Boolean.class).orElse(null);
         model.addAttribute("isMultiFirmUser", isMultiFirmUser != null ? isMultiFirmUser : false);
 
         model.addAttribute(ModelAttributes.PAGE_TITLE, "Check your answers");
@@ -1396,7 +1397,7 @@ public class UserController {
     public String addUserCheckAnswers(HttpSession session, Authentication authentication, Model model) {
         Optional<EntraUserDto> userOptional = getObjectFromHttpSession(session, "user", EntraUserDto.class);
         Optional<FirmDto> firmOptional = getObjectFromHttpSession(session, "firm", FirmDto.class);
-        Boolean isMultiFirmUser = (Boolean) session.getAttribute("isMultiFirmUser");
+        Boolean isMultiFirmUser = getObjectFromHttpSession(session, "isMultiFirmUser", Boolean.class).orElse(null);
         boolean userManager = getObjectFromHttpSession(session, "isUserManager", Boolean.class)
                 .orElseThrow(CreateUserDetailsIncompleteException::new);
         if (userOptional.isPresent() && createUserDataApiEnabled()) {
@@ -1467,7 +1468,7 @@ public class UserController {
                 UserProfileDto.class);
 
         // Get multi-firm user flag from session
-        Boolean isMultiFirmUser = (Boolean) session.getAttribute("isMultiFirmUser");
+        Boolean isMultiFirmUser = getObjectFromHttpSession(session, "isMultiFirmUser", Boolean.class).orElse(null);
 
         if (userOptional.isPresent()) {
             EntraUserDto user = userOptional.get();
@@ -1488,15 +1489,13 @@ public class UserController {
             }
         } else {
             log.warn("No user attribute was present in request. Redirecting to /admin/users.");
+            clearCreateUserSessionAttributes(session);
             return "redirect:/admin/users";
         }
 
         model.addAttribute("isMultiFirmUser", isMultiFirmUser != null ? isMultiFirmUser : false);
 
-        session.removeAttribute("user");
-        session.removeAttribute("userProfile");
-        session.removeAttribute("isMultiFirmUser");
-        session.removeAttribute("createUserFlowStage");
+        clearCreateUserSessionAttributes(session);
         model.addAttribute(ModelAttributes.PAGE_TITLE, "User created");
         return "add-user-created";
     }
@@ -1510,24 +1509,31 @@ public class UserController {
 
     @GetMapping("/user/create/cancel")
     public String cancelUserCreation(HttpSession session) {
-        session.removeAttribute("user");
+        clearCreateUserSessionAttributes(session);
         session.removeAttribute("firm");
         session.removeAttribute("selectedUserType");
         session.removeAttribute("isFirmAdmin");
-        session.removeAttribute("isMultiFirmUser");
         session.removeAttribute("multiFirmForm");
         session.removeAttribute("apps");
         session.removeAttribute("roles");
         session.removeAttribute("officeData");
-        session.removeAttribute("firmSearchForm");
         session.removeAttribute("firmSearchTerm");
-        session.removeAttribute("createUserFlowStage");
         session.removeAttribute(EMAIL_ALREADY_EXISTS_ATTRIBUTE);
         session.removeAttribute("delegateReactivateUserId");
         session.removeAttribute("delegateReactivateUserReasonForm");
         session.removeAttribute("delegateReactivateUserId");
         session.removeAttribute("profileId");
         return "redirect:/admin/users";
+    }
+
+    private void clearCreateUserSessionAttributes(HttpSession session) {
+        session.removeAttribute("user");
+        session.removeAttribute("userProfile");
+        session.removeAttribute("isUserManager");
+        session.removeAttribute("isMultiFirmUser");
+        session.removeAttribute("firmSearchForm");
+        session.removeAttribute("createUserDetailsModel");
+        session.removeAttribute("createUserFlowStage");
     }
 
     /**
@@ -1986,7 +1992,7 @@ public class UserController {
             @RequestParam int selectedAppIndex,
             HttpSession session, Model model, Authentication authentication) {
 
-        Model modelFromSession = (Model) session.getAttribute("editProfileUserRolesModel");
+        Model modelFromSession = getObjectFromHttpSession(session, "editProfileUserRolesModel", Model.class).orElse(null);
         if (modelFromSession == null) {
             return "redirect:/admin/users/edit/" + UUID.fromString(id) + "/roles?selectedAppIndex=" + selectedAppIndex;
         }
@@ -2259,7 +2265,7 @@ public class UserController {
 
         // Check if user has access to all offices or no office
         // Create form object or load from session if exist
-        OfficesForm officesForm = (OfficesForm) session.getAttribute("officesForm");
+        OfficesForm officesForm = getObjectFromHttpSession(session, "officesForm", OfficesForm.class).orElse(null);
         List<String> selectedOffices = new ArrayList<>();
         AllOfficesNoOffice result = new AllOfficesNoOffice(false, false);
         if (officesForm == null) {
@@ -2334,7 +2340,7 @@ public class UserController {
             log.debug("Validation errors occurred while updating user offices: {}", result.getAllErrors());
             // If there are validation errors, return to the edit user offices page with
             // errors
-            Model modelFromSession = (Model) session.getAttribute("editUserOfficesModel");
+            Model modelFromSession = getObjectFromHttpSession(session, "editUserOfficesModel", Model.class).orElse(null);
             if (modelFromSession == null) {
                 return "redirect:/admin/users/edit/" + UUID.fromString(id) + "/offices";
             }
@@ -2366,7 +2372,7 @@ public class UserController {
     @PreAuthorize("@accessControlService.authenticatedUserHasPermission(T(uk.gov.justice.laa.portal.landingpage.entity.Permission).EDIT_USER_OFFICE) && @accessControlService.canEditUser(#id)")
     public String updateUserOfficesCheck(@PathVariable String id,
             Model model, HttpSession session) {
-        OfficesForm officesForm = (OfficesForm) session.getAttribute("officesForm");
+        OfficesForm officesForm = getObjectFromHttpSession(session, "officesForm", OfficesForm.class).orElse(null);
         if (officesForm == null) {
             return "redirect:/admin/journey-completed";
         }
@@ -2374,7 +2380,7 @@ public class UserController {
         List<String> selectedOffices = officesForm.getOffices() != null ? officesForm.getOffices() : new ArrayList<>();
         List<OfficeModel> selectOfficesDisplay = new ArrayList<>();
         if (!(selectedOffices.contains(ALL) || selectedOffices.contains(NO_OFFICES))) {
-            Model modelFromSession = (Model) session.getAttribute("editUserOfficesModel");
+            Model modelFromSession = getObjectFromHttpSession(session, "editUserOfficesModel", Model.class).orElse(null);
             if (modelFromSession != null) {
                 @SuppressWarnings("unchecked")
                 List<OfficeModel> officeData = (List<OfficeModel>) modelFromSession.getAttribute("officeData");
@@ -2389,7 +2395,10 @@ public class UserController {
                 }
             }
         }
-        Model modelFromSession = (Model) session.getAttribute("editUserOfficesModel");
+        Model modelFromSession = getObjectFromHttpSession(session, "editUserOfficesModel", Model.class).orElse(null);
+        if (modelFromSession == null) {
+            return "redirect:/admin/users/edit/" + UUID.fromString(id) + "/offices";
+        }
         Comparator<String> cityOrder = Comparator
                 .comparing((String city) -> city.equals("Other cities"))
                 .thenComparing(Comparator.naturalOrder());
@@ -2421,7 +2430,7 @@ public class UserController {
     public String updateUserOfficesSubmit(@PathVariable String id,
             Authentication authentication,
             HttpSession session) throws IOException {
-        OfficesForm officesForm = (OfficesForm) session.getAttribute("officesForm");
+        OfficesForm officesForm = getObjectFromHttpSession(session, "officesForm", OfficesForm.class).orElse(null);
         if (officesForm == null) {
             return "redirect:/admin/journey-completed";
         }
@@ -2538,7 +2547,7 @@ public class UserController {
 
 
         // Pre-populate form from session if it exists
-        ConvertToMultiFirmForm sessionForm = (ConvertToMultiFirmForm) session.getAttribute("convertToMultiFirmForm");
+        ConvertToMultiFirmForm sessionForm = getObjectFromHttpSession(session, "convertToMultiFirmForm", ConvertToMultiFirmForm.class).orElse(null);
         if (sessionForm != null) {
             convertToMultiFirmForm.setConvertToMultiFirm(sessionForm.isConvertToMultiFirm());
         }
@@ -2691,7 +2700,7 @@ public class UserController {
         if (result.hasErrors()) {
             log.debug("Validation errors occurred while selecting apps: {}", result.getAllErrors());
             // If there are validation errors, return to the apps page with errors
-            Model modelFromSession = (Model) session.getAttribute("grantAccessUserAppsModel");
+            Model modelFromSession = getObjectFromHttpSession(session, "grantAccessUserAppsModel", Model.class).orElse(null);
             if (modelFromSession == null) {
                 // If no model in session, redirect to apps page to repopulate
                 return "redirect:/admin/users/grant-access/" + UUID.fromString(id) + "/apps";
@@ -2907,7 +2916,7 @@ public class UserController {
             @RequestParam int selectedAppIndex,
             Authentication authentication,
             Model model, HttpSession session) {
-        Model modelFromSession = (Model) session.getAttribute("grantAccessUserRolesModel");
+        Model modelFromSession = getObjectFromHttpSession(session, "grantAccessUserRolesModel", Model.class).orElse(null);
         if (modelFromSession == null) {
             return "redirect:/admin/users/grant-access/" + UUID.fromString(id) + "/roles";
         }
@@ -3105,7 +3114,7 @@ public class UserController {
             log.debug("Validation errors occurred while updating user offices: {}", result.getAllErrors());
             // If there are validation errors, return to the edit user offices page with
             // errors
-            Model modelFromSession = (Model) session.getAttribute("grantAccessUserOfficesModel");
+            Model modelFromSession = getObjectFromHttpSession(session, "grantAccessUserOfficesModel", Model.class).orElse(null);
             if (modelFromSession == null) {
                 return "redirect:/admin/users/grant-access/" + UUID.fromString(id) + "/offices";
             }
