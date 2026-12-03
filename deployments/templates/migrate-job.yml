@@ -18,7 +18,11 @@ spec:
       securityContext:
         runAsUser: 10000
         runAsNonRoot: true
+        fsGroup: 10000
       automountServiceAccountToken: false
+      volumes:
+        - name: tmp
+          emptyDir: {}
       containers:
         - name: migrate
           image: ${REGISTRY}/${REPOSITORY}:${IMAGE_TAG}
@@ -35,6 +39,9 @@ spec:
               drop: ["ALL"]
             seccompProfile:
               type: RuntimeDefault
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
           resources:
             requests:
               memory: "1200Mi"
