@@ -2703,5 +2703,31 @@ public class ManageUsersPage {
         ).hasValue("");
     }
 
+    public void delegateFirmAccessAsFirmUserManager(
+            String email,
+            List<String> services,
+            List<String> roles,
+            List<String> officeAccountNumbers
+    ) {
+        clickDelegateAccess();
+
+        verifyDelegateAccessProfilePageVisible();
+        enterDelegateAccessEmail(email);
+        clickDelegateAccessContinue();
+
+        // Firm User Manager goes straight to services
+        checkSelectedServices(services);
+        clickContinueUserDetails();
+
+        checkSelectedRoles(roles);
+        clickContinueUserDetails();
+
+        checkSelectedOffices(officeAccountNumbers);
+        clickContinueUserDetails();
+
+        clickConfirmButton();
+        page.waitForLoadState(LoadState.DOMCONTENTLOADED);
+    }
+
 
 }
