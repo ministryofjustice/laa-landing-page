@@ -1,4 +1,4 @@
-FROM ghcr.io/ministryofjustice/laa-base-container-images/java:25-corretto-alpine@sha256:2bcee69cbc5dbadc9bddee8d8e7ef50f44d53965f2d998683a730675c06e66a2
+FROM ghcr.io/ministryofjustice/laa-base-container-images/java:25-corretto-alpine
 
 USER root
 
