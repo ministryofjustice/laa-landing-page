@@ -23,7 +23,11 @@ spec:
       securityContext:
         runAsUser: 10000
         runAsNonRoot: true
+        fsGroup: 10000
       automountServiceAccountToken: false # Prevents the default service account token from being mounted, which is a security best practice when using IRSA
+      volumes:
+        - name: tmp
+          emptyDir: {}
       containers:
         - name: laa-landing-page
           image: ${REGISTRY}/${REPOSITORY}:${IMAGE_TAG}
@@ -37,6 +41,9 @@ spec:
               drop: ["ALL"]
             seccompProfile:
               type: RuntimeDefault
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
           ports:
             - containerPort: 8080
           resources:
