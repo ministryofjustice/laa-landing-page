@@ -1456,6 +1456,21 @@ class UserControllerTest {
     }
 
     @Test
+    void createUser_withLegacyUserProfileInSession_startsWithEmptyUser() {
+        MockHttpSession testSession = new MockHttpSession();
+        testSession.setAttribute("user", new UserProfileDto());
+
+        String view = userController.createUser(new UserDetailsForm(), testSession, model);
+
+        assertThat(view).isEqualTo("add-user-details");
+        assertThat(model.getAttribute("user")).isInstanceOf(EntraUserDto.class);
+        UserDetailsForm form = (UserDetailsForm) model.getAttribute("userDetailsForm");
+        assertThat(form.getFirstName()).isNull();
+        assertThat(form.getLastName()).isNull();
+        assertThat(form.getEmail()).isNull();
+    }
+
+    @Test
     void postNewUser() {
         UserDetailsForm userDetailsForm = new UserDetailsForm();
         userDetailsForm.setFirstName("firstName");
@@ -3154,6 +3169,24 @@ class UserControllerTest {
         String view = userController.updateUserOfficesCheck(userId, model, testSession);
         // Then
         assertThat(view).isEqualTo("redirect:/admin/journey-completed");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"ALL, false", "ALL, true", "office1, false", "office1, true"})
+    void updateUserOfficesCheck_shouldRedirectWhenSessionModelIsMissingOrInvalid(
+            String selectedOffice, boolean invalidModel) {
+        MockHttpSession testSession = new MockHttpSession();
+        OfficesForm form = new OfficesForm();
+        form.setOffices(List.of(selectedOffice));
+        testSession.setAttribute("officesForm", form);
+        if (invalidModel) {
+            testSession.setAttribute("editUserOfficesModel", "invalid");
+        }
+        String userId = UUID.randomUUID().toString();
+
+        String view = userController.updateUserOfficesCheck(userId, model, testSession);
+
+        assertThat(view).isEqualTo("redirect:/admin/users/edit/" + userId + "/offices");
     }
 
     @Test
@@ -7361,6 +7394,16 @@ class UserControllerTest {
         assertThat(returnedForm.getSelectedFirmId()).isEqualTo(existingFirm.getId());
         assertThat(returnedForm.getFirmSearch()).isEqualTo(existingFirm.getName());
         assertThat(testSession.getAttribute("firmSearchForm")).isNull(); // Should be removed after use
+    }
+
+    @Test
+    void testCreateUserFirm_WithInvalidFirmInSession_ShouldRejectIncompleteJourney() {
+        MockHttpSession testSession = new MockHttpSession();
+        testSession.setAttribute("firm", "invalid");
+
+        assertThatThrownBy(() -> userController.createUserFirm(
+                new FirmSearchForm(), testSession, model, 10))
+                .isInstanceOf(CreateUserDetailsIncompleteException.class);
     }
 
     @Test

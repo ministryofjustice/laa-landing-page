@@ -1292,7 +1292,8 @@ public class UserController {
         } else if (session.getAttribute("firm") != null) {
             // Grab firm search details from session firm if coming here from the
             // confirmation screen.
-            FirmDto firm = getObjectFromHttpSession(session, "firm", FirmDto.class).orElse(null);
+            FirmDto firm = getObjectFromHttpSession(session, "firm", FirmDto.class)
+                    .orElseThrow(CreateUserDetailsIncompleteException::new);
             firmSearchForm = FirmSearchForm.builder()
                     .selectedFirmId(firm.getId())
                     .firmSearch(firm.getName())
@@ -2395,6 +2396,9 @@ public class UserController {
             }
         }
         Model modelFromSession = getObjectFromHttpSession(session, "editUserOfficesModel", Model.class).orElse(null);
+        if (modelFromSession == null) {
+            return "redirect:/admin/users/edit/" + UUID.fromString(id) + "/offices";
+        }
         Comparator<String> cityOrder = Comparator
                 .comparing((String city) -> city.equals("Other cities"))
                 .thenComparing(Comparator.naturalOrder());
