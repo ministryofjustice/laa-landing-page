@@ -1456,6 +1456,21 @@ class UserControllerTest {
     }
 
     @Test
+    void createUser_withLegacyUserProfileInSession_startsWithEmptyUser() {
+        MockHttpSession testSession = new MockHttpSession();
+        testSession.setAttribute("user", new UserProfileDto());
+
+        String view = userController.createUser(new UserDetailsForm(), testSession, model);
+
+        assertThat(view).isEqualTo("add-user-details");
+        assertThat(model.getAttribute("user")).isInstanceOf(EntraUserDto.class);
+        UserDetailsForm form = (UserDetailsForm) model.getAttribute("userDetailsForm");
+        assertThat(form.getFirstName()).isNull();
+        assertThat(form.getLastName()).isNull();
+        assertThat(form.getEmail()).isNull();
+    }
+
+    @Test
     void postNewUser() {
         UserDetailsForm userDetailsForm = new UserDetailsForm();
         userDetailsForm.setFirstName("firstName");
@@ -3156,6 +3171,24 @@ class UserControllerTest {
         assertThat(view).isEqualTo("redirect:/admin/journey-completed");
     }
 
+    @ParameterizedTest
+    @CsvSource({"ALL, false", "ALL, true", "office1, false", "office1, true"})
+    void updateUserOfficesCheck_shouldRedirectWhenSessionModelIsMissingOrInvalid(
+            String selectedOffice, boolean invalidModel) {
+        MockHttpSession testSession = new MockHttpSession();
+        OfficesForm form = new OfficesForm();
+        form.setOffices(List.of(selectedOffice));
+        testSession.setAttribute("officesForm", form);
+        if (invalidModel) {
+            testSession.setAttribute("editUserOfficesModel", "invalid");
+        }
+        String userId = UUID.randomUUID().toString();
+
+        String view = userController.updateUserOfficesCheck(userId, model, testSession);
+
+        assertThat(view).isEqualTo("redirect:/admin/users/edit/" + userId + "/offices");
+    }
+
     @Test
     void updateUserOfficesCheck_All_shouldDisplay() {
         // Given
@@ -4513,8 +4546,12 @@ class UserControllerTest {
         // Given
         MockHttpSession testSession = new MockHttpSession();
         testSession.setAttribute("user", new EntraUserDto());
+        testSession.setAttribute("userProfile", new UserProfileDto());
         testSession.setAttribute("firm", new FirmDto());
+        testSession.setAttribute("firmSearchForm", new FirmSearchForm());
+        testSession.setAttribute("createUserDetailsModel", model);
         testSession.setAttribute("isFirmAdmin", true);
+        testSession.setAttribute("isUserManager", true);
         testSession.setAttribute("apps", List.of("app1"));
         testSession.setAttribute("roles", List.of("role1"));
         testSession.setAttribute("officeData", new OfficeData());
@@ -4527,7 +4564,10 @@ class UserControllerTest {
         assertThat(testSession.getAttribute("user")).isNull();
         assertThat(testSession.getAttribute("userProfile")).isNull();
         assertThat(testSession.getAttribute("firm")).isNull();
+        assertThat(testSession.getAttribute("firmSearchForm")).isNull();
+        assertThat(testSession.getAttribute("createUserDetailsModel")).isNull();
         assertThat(testSession.getAttribute("isFirmAdmin")).isNull();
+        assertThat(testSession.getAttribute("isUserManager")).isNull();
         assertThat(testSession.getAttribute("apps")).isNull();
         assertThat(testSession.getAttribute("roles")).isNull();
         assertThat(testSession.getAttribute("officeData")).isNull();
@@ -4915,6 +4955,9 @@ class UserControllerTest {
         MockHttpSession testSession = new MockHttpSession();
         testSession.setAttribute("user", user);
         testSession.setAttribute("userProfile", userProfile);
+        testSession.setAttribute("isUserManager", true);
+        testSession.setAttribute("firmSearchForm", new FirmSearchForm());
+        testSession.setAttribute("createUserDetailsModel", model);
 
         // When
         String view = userController.addUserCreated(model, testSession);
@@ -4924,6 +4967,9 @@ class UserControllerTest {
         assertThat(model.getAttribute("user")).isEqualTo(user);
         assertThat(testSession.getAttribute("user")).isNull();
         assertThat(testSession.getAttribute("userProfile")).isNull();
+        assertThat(testSession.getAttribute("isUserManager")).isNull();
+        assertThat(testSession.getAttribute("firmSearchForm")).isNull();
+        assertThat(testSession.getAttribute("createUserDetailsModel")).isNull();
         assertThat(model.getAttribute("userProfile")).isNotNull();
     }
 
@@ -7351,6 +7397,16 @@ class UserControllerTest {
     }
 
     @Test
+    void testCreateUserFirm_WithInvalidFirmInSession_ShouldRejectIncompleteJourney() {
+        MockHttpSession testSession = new MockHttpSession();
+        testSession.setAttribute("firm", "invalid");
+
+        assertThatThrownBy(() -> userController.createUserFirm(
+                new FirmSearchForm(), testSession, model, 10))
+                .isInstanceOf(CreateUserDetailsIncompleteException.class);
+    }
+
+    @Test
     void testPostUserFirm_WithValidSelectedFirmId_ShouldRedirectToCheckAnswers() {
         // Given
         FirmSearchForm firmSearchForm = FirmSearchForm.builder().build();
@@ -9098,12 +9154,24 @@ class UserControllerTest {
         void addUserCreated_whenNoUserInSession_redirectsToUsers() {
             // Given
             MockHttpSession testSession = new MockHttpSession();
+            testSession.setAttribute("userProfile", new UserProfileDto());
+            testSession.setAttribute("firmSearchForm", new FirmSearchForm());
+            testSession.setAttribute("createUserDetailsModel", model);
+            testSession.setAttribute("isUserManager", true);
+            testSession.setAttribute("isMultiFirmUser", true);
+            testSession.setAttribute("createUserFlowStage", "user/create/check-answers");
 
             // When
             String view = userController.addUserCreated(model, testSession);
 
             // Then
             assertThat(view).isEqualTo("redirect:/admin/users");
+            assertThat(testSession.getAttribute("userProfile")).isNull();
+            assertThat(testSession.getAttribute("firmSearchForm")).isNull();
+            assertThat(testSession.getAttribute("createUserDetailsModel")).isNull();
+            assertThat(testSession.getAttribute("isUserManager")).isNull();
+            assertThat(testSession.getAttribute("isMultiFirmUser")).isNull();
+            assertThat(testSession.getAttribute("createUserFlowStage")).isNull();
         }
     }
 
@@ -9617,11 +9685,13 @@ class UserControllerTest {
         void addUserCreated_doesNotNeedProfile() {
             apiSession.setAttribute("user", EntraUserDto.builder().firstName("First").lastName("Last").build());
             apiSession.setAttribute("isMultiFirmUser", false);
+            apiSession.setAttribute("isUserManager", false);
 
             String view = userController.addUserCreated(model, apiSession);
 
             assertThat(view).isEqualTo("add-user-created");
             assertThat(apiSession.getAttribute("user")).isNull();
+            assertThat(apiSession.getAttribute("isUserManager")).isNull();
         }
 
         @Test
@@ -9631,6 +9701,7 @@ class UserControllerTest {
             userController.cancelUserCreation(apiSession);
 
             assertThat(apiSession.getAttribute("user")).isNull();
+            assertThat(apiSession.getAttribute("isUserManager")).isNull();
             verifyNoInteractions(createUserApiService);
         }
 
