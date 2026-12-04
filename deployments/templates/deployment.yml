@@ -362,3 +362,5 @@ spec:
               value: "${GOOGLE_ANALYTICS_PROPERTY_ID}"
             - name: CCCD_APPLICATION_ENTRA_IDS
               value: "${CCCD_APPLICATION_ENTRA_IDS}"
+            - name: FEATURE_FLAG_STEP_UP_AUTHENTICATION_ENABLED
+              value: "${FEATURE_FLAG_STEP_UP_AUTHENTICATION_ENABLED}"
