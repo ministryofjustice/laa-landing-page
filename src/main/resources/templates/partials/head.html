@@ -53,11 +53,15 @@
             const safeLocation = window.location.origin + safePath;
             const safeReferrer = document.referrer ? document.referrer.replace(uuidPattern, '/{ID}') : '';
 
-            const gtagConfigCookie = { cookie_domain: window.location.hostname,
+            gtag('config', /*[[${googleAnalyticsPropertyId}]]*/, {
+                cookie_domain: window.location.hostname,
+                send_page_view: false
+            });
+            gtag('event', 'page_view', {
                 page_location: safeLocation,
                 page_referrer: safeReferrer,
-                page_title: safePath};
-            gtag('config', /*[[${googleAnalyticsPropertyId}]]*/, gtagConfigCookie);
+                page_title: safePath
+            });
         </script>
     </th:block>
 </head>
