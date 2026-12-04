@@ -26,6 +26,7 @@ updates:
       - "/"
       - "/database"
       - "/deployments/templates"
+      - "/sso-test-app"
     schedule:
       interval: "weekly"
     cooldown:

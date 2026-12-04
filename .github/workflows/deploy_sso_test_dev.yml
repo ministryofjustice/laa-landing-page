@@ -1,0 +1,146 @@
+name: Deploy SSO Test App Dev
+
+# Deploys the SSO test app only. It must never be wired to a production workflow.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'sso-test-app/**'
+      - 'deployments-sso-test/**'
+      - 'build.gradle'
+      - 'settings.gradle'
+      - 'gradle/**'
+      - '.github/workflows/deploy_sso_test_dev.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: ${{ github.actor != 'dependabot[bot]' }}
+    runs-on: ubuntu-latest
+    environment:
+      name: development
+      deployment: false
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v5
+        with:
+          distribution: 'corretto'
+          java-version: '25'
+
+      - name: Build and test
+        run: ./gradlew :sso-test-app:build
+        env:
+          GITHUB_ACTOR: ${{ secrets.GITHUB_ACTOR }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Upload JAR
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sso-test-dev-build-jar
+          path: sso-test-app/build/libs/sso-test-app.jar
+          if-no-files-found: error
+          compression-level: 0
+          overwrite: true
+          retention-days: 15
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: development
+    permissions:
+      id-token: write # This is required for requesting the JWT
+      contents: read # This is required for actions/checkout
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download JAR
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sso-test-dev-build-jar
+          path: sso-test-app/build/libs
+
+      # Assume role in Cloud Platform
+      - uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5 # v6.3.1
+        with:
+          role-to-assume: ${{ secrets.ECR_ROLE_TO_ASSUME }}
+          aws-region: ${{ vars.ECR_REGION }}
+
+      # Login to container repository
+      - uses: aws-actions/amazon-ecr-login@7290e214a610b32bc0eef81748948b6d466a8783 # v2
+        id: login-ecr
+
+      - name: Configure kubectl
+        run: |
+          echo "${{ secrets.KUBE_CERT }}" > ca.crt
+          kubectl config set-cluster ${KUBE_CLUSTER} --certificate-authority=./ca.crt --server=https://${KUBE_CLUSTER}
+          kubectl config set-credentials deploy-user --token=${{ secrets.KUBE_TOKEN }}
+          kubectl config set-context ${KUBE_CLUSTER} --cluster=${KUBE_CLUSTER} --user=deploy-user --namespace=${KUBE_NAMESPACE}
+          kubectl config use-context ${KUBE_CLUSTER}
+        env:
+          KUBE_NAMESPACE: ${{ secrets.KUBE_NAMESPACE }}
+          KUBE_CLUSTER: ${{ secrets.KUBE_CLUSTER }}
+
+      # Tagged by commit SHA only, and prefixed so it cannot clash with landing page tags in a shared repository.
+      - name: Build and Push Docker Image to the container repository
+        run: |
+          docker build -f sso-test-app/Dockerfile -t $REGISTRY/$REPOSITORY:$IMAGE_TAG .
+          docker push $REGISTRY/$REPOSITORY:$IMAGE_TAG
+        env:
+          REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+          REPOSITORY: ${{ vars.SSO_TEST_ECR_REPOSITORY || vars.ECR_REPOSITORY }}
+          IMAGE_TAG: sso-test-${{ github.sha }}
+
+      - name: Generate deployment files
+        run: |
+          mkdir -p "$RENDER_DIR"
+          VARS='$REGISTRY $REPOSITORY $IMAGE_TAG $NAMESPACE $ENV_NAME $LOG_LEVEL $ALLOWED_OIDS $AZURE_CLIENT_SCOPES $CONTEXT_PATH $SSO_TEST_HOST $SSO_TEST_PATH $SSO_TEST_INGRESS_CLASS_NAME $SSO_TEST_ALLOWED_SOURCE_RANGES'
+          for manifest in deployment serviceaccount service; do
+            envsubst "$VARS" < deployments-sso-test/templates/$manifest.yml > "$RENDER_DIR/$manifest.yml"
+          done
+          # A path other than / means the app shares a host that another ingress owns
+          if [ "$SSO_TEST_PATH" = "/" ]; then INGRESS=ingress; else INGRESS=ingress-path; fi
+          envsubst "$VARS" < deployments-sso-test/templates/$INGRESS.yml > "$RENDER_DIR/ingress.yml"
+        env:
+          RENDER_DIR: ${{ runner.temp }}/sso-test-manifests
+          REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+          REPOSITORY: ${{ vars.SSO_TEST_ECR_REPOSITORY || vars.ECR_REPOSITORY }}
+          IMAGE_TAG: sso-test-${{ github.sha }}
+          NAMESPACE: ${{ secrets.KUBE_NAMESPACE }}
+          ENV_NAME: ${{ vars.ENV_NAME }}
+          LOG_LEVEL: ${{ vars.SSO_TEST_LOG_LEVEL || 'INFO' }}
+          ALLOWED_OIDS: ${{ vars.SSO_TEST_ALLOWED_OIDS }}
+          AZURE_CLIENT_SCOPES: ${{ vars.SSO_TEST_AZURE_CLIENT_SCOPES || 'openid,profile,email' }}
+          CONTEXT_PATH: ${{ vars.SSO_TEST_CONTEXT_PATH }}
+          SSO_TEST_HOST: ${{ secrets.SSO_TEST_HOST }}
+          SSO_TEST_PATH: ${{ vars.SSO_TEST_PATH || '/' }}
+          SSO_TEST_INGRESS_CLASS_NAME: ${{ vars.SSO_TEST_INGRESS_CLASS_NAME }}
+          SSO_TEST_ALLOWED_SOURCE_RANGES: ${{ vars.SSO_TEST_ALLOWED_SOURCE_RANGES }}
+
+      - name: Deploy to Cloud Platform
+        run: |
+          kubectl -n ${KUBE_NAMESPACE} apply -f "$RENDER_DIR"
+        env:
+          RENDER_DIR: ${{ runner.temp }}/sso-test-manifests
+          KUBE_NAMESPACE: ${{ secrets.KUBE_NAMESPACE }}
+
+      - name: Wait for new deployment to finish
+        run: |
+          kubectl -n ${KUBE_NAMESPACE} rollout status deployment sso-test-app --timeout=5m
+        env:
+          KUBE_NAMESPACE: ${{ secrets.KUBE_NAMESPACE }}

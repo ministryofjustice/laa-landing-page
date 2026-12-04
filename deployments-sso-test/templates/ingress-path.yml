@@ -1,0 +1,30 @@
+# Fallback ingress: the app is served under a path on a host that another ingress already owns
+# (for example the SiLAS host). Set CONTEXT_PATH to the same path, and BASE_URL to include it.
+# The host's TLS secret and DNS record belong to the other ingress, so this one has neither.
+# The source-range allowlist is the defence in depth here, because the ingress class is shared with the host.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: sso-test-app-ingress
+  annotations:
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/enable-modsecurity: "true"
+    nginx.ingress.kubernetes.io/whitelist-source-range: "${SSO_TEST_ALLOWED_SOURCE_RANGES}"
+    nginx.ingress.kubernetes.io/modsecurity-snippet: |
+      SecRuleEngine On
+      SecAuditEngine On
+      SecDefaultAction "phase:2,pass,log,tag:github_team=laa-portal-stabilisation-tech"
+      SecDebugLogLevel 1
+spec:
+  ingressClassName: ${SSO_TEST_INGRESS_CLASS_NAME}
+  rules:
+    - host: ${SSO_TEST_HOST}
+      http:
+        paths:
+          - path: ${SSO_TEST_PATH}
+            pathType: Prefix
+            backend:
+              service:
+                name: sso-test-app
+                port:
+                  number: 8080
