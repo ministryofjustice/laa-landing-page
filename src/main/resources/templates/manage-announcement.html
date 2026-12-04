@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en" th:replace="~{layout :: layout(
+      title=~{::title},
+      mainContent=~{::#main-content},
+      pageCategory=${'home'})}" xmlns:th="http://www.thymeleaf.org">
+
+<head>
+    <title>Manage announcements</title>
+</head>
+
+<body>
+    <main class="govuk-main-wrapper" id="main-content">
+        <div th:if="${jsonError}" class="govuk-error-summary" role="alert"
+             aria-labelledby="error-summary-title" data-module="govuk-error-summary">
+            <h2 class="govuk-error-summary__title" id="error-summary-title">There is a problem</h2>
+            <div class="govuk-error-summary__body">
+                <ul class="govuk-list govuk-error-summary__list">
+                    <li><a href="#announcementJson" th:text="${jsonError}"></a></li>
+                </ul>
+            </div>
+        </div>
+        <div th:if="${successMessage}" class="govuk-notification-banner govuk-notification-banner--success"
+             role="alert" aria-labelledby="success-title" data-module="govuk-notification-banner">
+            <div class="govuk-notification-banner__header">
+                <h2 class="govuk-notification-banner__title" id="success-title">Success</h2>
+            </div>
+            <div class="govuk-notification-banner__content">
+                <p class="govuk-notification-banner__heading" th:text="${successMessage}"></p>
+            </div>
+        </div>
+        <h1 class="govuk-heading-xl">Manage announcements</h1>
+        <a th:unless="${showForm}" class="govuk-button" data-module="govuk-button"
+           th:href="@{/admin/manage-announcements(page=${page}, create=true)} + '#announcementJson'">Create Announcement</a>
+        <div th:if="${showForm}">
+        <h2 class="govuk-heading-l" th:text="${selected != null ? 'Update announcement' : 'Create announcement'}"></h2>
+        <form method="post"
+              th:action="${selected != null} ? @{/admin/manage-announcements/{id}/update(id=${selected})} : @{/admin/manage-announcements/create}">
+            <input type="hidden" name="page" th:value="${page}">
+            <div class="govuk-form-group" th:classappend="${jsonError != null} ? 'govuk-form-group--error'">
+                <label class="govuk-label govuk-label--m" for="announcementJson">Announcement JSON</label>
+                <div id="announcementJson-hint" class="govuk-hint">
+                    Enter the announcement as JSON. Title is limited to 40 characters and message to 280 characters.
+                    Level must be INFO, WARNING or CRITICAL. Dates use local time. If startsAt is null or omitted,
+                    it defaults to the start of today; expiresAt is optional.
+                    <pre>
+                        {
+                        "title": "Scheduled maintenance",
+                        "message": "The service will be unavailable.",
+                        "level": "WARNING",
+                        "startsAt": "2026-12-01T09:00",
+                        "expiresAt": "2026-12-01T10:00"
+                        }
+                    </pre>
+                </div>
+                <p th:if="${jsonError}" class="govuk-error-message" id="announcementJson-error">
+                    <span class="govuk-visually-hidden">Error:</span> <span th:text="${jsonError}"></span>
+                </p>
+                <textarea class="govuk-textarea" th:classappend="${jsonError != null} ? 'govuk-textarea--error'"
+                          id="announcementJson" name="announcementJson" rows="12"
+                          th:attr="aria-describedby=${jsonError != null ? 'announcementJson-hint announcementJson-error' : 'announcementJson-hint'}"
+                          th:text="${announcementJson}"></textarea>
+            </div>
+            <button type="submit" class="govuk-button" data-module="govuk-button">Submit</button>
+            <button type="submit" form="cancel-announcement-form" class="govuk-button govuk-button--secondary"
+                    data-module="govuk-button">Cancel</button>
+        </form>
+        <form id="cancel-announcement-form" method="get" th:action="@{/admin/manage-announcements}">
+            <input type="hidden" name="page" th:value="${page}">
+        </form>
+        </div>
+        <h2 class="govuk-heading-l">Announcements</h2>
+        <table class="govuk-table">
+            <thead class="govuk-table__head">
+                <tr class="govuk-table__row">
+                    <th scope="col" class="govuk-table__header">Title</th>
+                    <th scope="col" class="govuk-table__header">Message</th>
+                    <th scope="col" class="govuk-table__header">Level</th>
+                    <th scope="col" class="govuk-table__header">Starts</th>
+                    <th scope="col" class="govuk-table__header">Expires</th>
+                    <th scope="col" class="govuk-table__header">Last updated</th>
+                </tr>
+            </thead>
+            <tbody class="govuk-table__body">
+                <tr class="govuk-table__row" th:each="announcement : ${announcements}">
+                    <th scope="row" class="govuk-table__header">
+                        <a class="govuk-link"
+                           th:href="@{/admin/manage-announcements(page=${page}, selected=${announcement.id})} + '#announcementJson'"
+                           th:text="${announcement.title}"></a>
+                    </th>
+                    <td class="govuk-table__cell" th:text="${announcement.message}"></td>
+                    <td class="govuk-table__cell" th:text="${announcement.level.value}"></td>
+                    <td class="govuk-table__cell" th:text="${#temporals.format(announcement.startsAt, 'd MMM yyyy HH:mm')}"></td>
+                    <td class="govuk-table__cell"
+                        th:text="${announcement.expiresAt != null ? #temporals.format(announcement.expiresAt, 'd MMM yyyy HH:mm') : 'No expiry'}"></td>
+                    <td class="govuk-table__cell" th:text="${#temporals.format(announcement.updatedAt, 'd MMM yyyy HH:mm')}"></td>
+                </tr>
+                <tr class="govuk-table__row" th:if="${#lists.isEmpty(announcements)}">
+                    <td class="govuk-table__cell" colspan="6">No announcements found.</td>
+                </tr>
+            </tbody>
+        </table>
+        <nav class="govuk-pagination" aria-label="Pagination" th:if="${totalPages > 1}">
+            <div class="govuk-pagination__prev" th:if="${page > 1}">
+                <a class="govuk-link govuk-pagination__link"
+                   th:href="@{/admin/manage-announcements(page=${page - 1})}" rel="prev">
+                    <svg class="govuk-pagination__icon govuk-pagination__icon--prev" xmlns="http://www.w3.org/2000/svg"
+                         height="13" width="15" aria-hidden="true" focusable="false" viewBox="0 0 15 13">
+                        <path d="m6.5938-0.0078125-6.7266 6.7266 6.7441 6.4062 1.377-1.449-4.1856-3.9768h12.896v-2h-12.984l4.2931-4.293-1.414-1.414z"></path>
+                    </svg>
+                    <span class="govuk-pagination__link-title">Previous<span class="govuk-visually-hidden"> page</span></span>
+                </a>
+            </div>
+            <ul class="govuk-pagination__list">
+                <li class="govuk-pagination__item"
+                    th:classappend="${page == 1 ? 'govuk-pagination__item--current' : ''}">
+                    <a class="govuk-link govuk-pagination__link" th:href="@{/admin/manage-announcements(page=1)}"
+                       aria-label="Page 1" th:attr="aria-current=${page == 1 ? 'page' : null}">1</a>
+                </li>
+                <li class="govuk-pagination__item govuk-pagination__item--ellipses" th:if="${page > 4}">&ctdot;</li>
+                <th:block th:if="${totalPages > 2}">
+                    <th:block th:each="i : ${#numbers.sequence(T(java.lang.Math).max(2, page - 2), T(java.lang.Math).min(totalPages - 1, page + 2))}">
+                        <li class="govuk-pagination__item" th:if="${i > 1 and i < totalPages}"
+                            th:classappend="${i == page ? 'govuk-pagination__item--current' : ''}">
+                            <a class="govuk-link govuk-pagination__link" th:href="@{/admin/manage-announcements(page=${i})}"
+                               th:aria-label="'Page ' + ${i}" th:attr="aria-current=${i == page ? 'page' : null}"
+                               th:text="${i}"></a>
+                        </li>
+                    </th:block>
+                </th:block>
+                <li class="govuk-pagination__item govuk-pagination__item--ellipses"
+                    th:if="${page < totalPages - 3}">&ctdot;</li>
+                <li class="govuk-pagination__item"
+                    th:classappend="${page == totalPages ? 'govuk-pagination__item--current' : ''}">
+                    <a class="govuk-link govuk-pagination__link" th:href="@{/admin/manage-announcements(page=${totalPages})}"
+                       th:aria-label="'Page ' + ${totalPages}"
+                       th:attr="aria-current=${page == totalPages ? 'page' : null}" th:text="${totalPages}"></a>
+                </li>
+            </ul>
+            <div class="govuk-pagination__next" th:if="${page < totalPages}">
+                <a class="govuk-link govuk-pagination__link"
+                   th:href="@{/admin/manage-announcements(page=${page + 1})}" rel="next">
+                    <span class="govuk-pagination__link-title">Next<span class="govuk-visually-hidden"> page</span></span>
+                    <svg class="govuk-pagination__icon govuk-pagination__icon--next" xmlns="http://www.w3.org/2000/svg"
+                         height="13" width="15" aria-hidden="true" focusable="false" viewBox="0 0 15 13">
+                        <path d="m8.107-0.0078125-1.4136 1.414 4.2926 4.293h-12.986v2h12.896l-4.1855 3.9766 1.377 1.4492 6.7441-6.4062-6.7246-6.7266z"></path>
+                    </svg>
+                </a>
+            </div>
+        </nav>
+
+        <p class="moj-pagination__results">Showing <b th:text="${firstAnnouncement}"></b>
+            to <b th:text="${lastAnnouncement}"></b> of <b th:text="${totalAnnouncements}"></b> results</p>
+    </main>
+</body>
+
+</html>

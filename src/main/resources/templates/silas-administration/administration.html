@@ -24,7 +24,14 @@
 </nav>
 
 <main class="govuk-main-wrapper" id="main-content">
-    <h1 class="govuk-heading-xl">SiLAS Administration</h1>
+    <div class="moj-page-header-actions">
+        <div class="moj-page-header-actions__title">
+            <h1 class="govuk-heading-xl">SiLAS Administration</h1>
+        </div>
+        <div class="moj-page-header-actions__actions" th:if="${canManageSilasAnnouncements}">
+            <a href="/admin/manage-announcements" class="govuk-button" data-module="govuk-button">Manage announcements</a>
+        </div>
+    </div>
 
     <!-- 2) NO-SCROLL TAB SWITCHING -->
     <script th:inline="javascript">

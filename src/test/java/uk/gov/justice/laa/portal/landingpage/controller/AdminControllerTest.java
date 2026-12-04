@@ -18,6 +18,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -136,6 +138,20 @@ class AdminControllerTest {
         // getAllApps is called twice - once for apps data and once for app names filter
         verify(appService, times(1)).getAllLaaApps();
         verify(appRoleService).getAllLaaAppRoles();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void testShowAdministration_setsAnnouncementPermission(boolean permitted) {
+        when(accessControlService.authenticatedUserHasPermission(Permission.MANAGE_SILAS_ANNOUNCEMENTS))
+                .thenReturn(permitted);
+        when(appService.getAllLaaApps()).thenReturn(List.of());
+
+        String view = adminController.showAdministration("admin-apps", null, null, model, mockHttpSession);
+
+        assertThat(view).isEqualTo("silas-administration/administration");
+        assertThat(model.getAttribute("canManageSilasAnnouncements")).isEqualTo(permitted);
+        verify(accessControlService).authenticatedUserHasPermission(Permission.MANAGE_SILAS_ANNOUNCEMENTS);
     }
 
     @Test
@@ -3169,6 +3185,8 @@ class AdminControllerTest {
             // Given: roles
             List<AppRoleAdminDto> mockRoles = createMockRoles();
             when(appRoleService.getAllLaaAppRoles()).thenReturn(mockRoles);
+            when(accessControlService.authenticatedUserHasPermission(Permission.MANAGE_SILAS_ANNOUNCEMENTS))
+                    .thenReturn(true);
 
             // When
             String view = adminController.syncLaaApps(authentication, model, mockHttpSession);
@@ -3188,6 +3206,7 @@ class AdminControllerTest {
             assertThat(model.getAttribute("roles")).isEqualTo(mockRoles);
 
             assertThat(model.getAttribute("canTriggerAppSync")).isEqualTo(true);
+            assertThat(model.getAttribute("canManageSilasAnnouncements")).isEqualTo(true);
             assertThat(model.getAttribute("appSyncSuccessful")).isEqualTo(true);
             assertThat(model.getAttribute("syncErrors")).isEqualTo(List.of());
 
@@ -3204,6 +3223,7 @@ class AdminControllerTest {
             verify(appService, times(1)).synchronizeAndGetApplicationsFromTechServices(currentUser, userProfileDto);
             verify(appRoleService, times(1)).getAllLaaAppRoles();
             verify(accessControlService, times(1)).authenticatedUserHasPermission(Permission.TRIGGER_LAA_APP_SYNC);
+            verify(accessControlService, times(1)).authenticatedUserHasPermission(Permission.MANAGE_SILAS_ANNOUNCEMENTS);
             verifyNoMoreInteractions(appService, appRoleService, accessControlService, loginService);
         }
 
@@ -3247,6 +3267,7 @@ class AdminControllerTest {
             assertThat(model.getAttribute("apps")).isEqualTo(List.of());
             assertThat(model.getAttribute("roles")).isEqualTo(List.of());
             assertThat(model.getAttribute("canTriggerAppSync")).isEqualTo(false);
+            assertThat(model.getAttribute("canManageSilasAnnouncements")).isEqualTo(false);
             assertThat(model.getAttribute("appSyncSuccessful")).isEqualTo(true);
             assertThat(model.getAttribute("successMessage")).isEqualTo("App Syncing successful");
 
