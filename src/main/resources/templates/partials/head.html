@@ -55,6 +55,9 @@
 
             gtag('config', /*[[${googleAnalyticsPropertyId}]]*/, {
                 cookie_domain: window.location.hostname,
+                page_location: safeLocation,
+                page_referrer: safeReferrer,
+                page_title: safePath,
                 send_page_view: false
             });
             gtag('event', 'page_view', {
