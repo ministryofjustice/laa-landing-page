@@ -12,6 +12,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MvcResult;
 
 import uk.gov.justice.laa.portal.landingpage.constants.ModelAttributes;
@@ -20,6 +21,7 @@ import uk.gov.justice.laa.portal.landingpage.entity.AnnouncementLevel;
 import uk.gov.justice.laa.portal.landingpage.repository.AnnouncementRepository;
 
 @ActiveProfiles("test")
+@TestPropertySource(properties = "FEATURE_FLAG_UNAUTHENTICATED_LANDING_PAGE_ENABLED=true")
 public class StaticPagesControllerIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
