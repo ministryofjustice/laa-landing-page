@@ -152,7 +152,7 @@ dependencies {
     implementation 'com.azure:azure-identity'
     implementation 'com.microsoft.graph:microsoft-graph:6.74.0'
     implementation 'software.amazon.awssdk:sqs:2.57.8'
-    implementation 'software.amazon.awssdk:sts:2.54.20'
+    implementation 'software.amazon.awssdk:sts:2.59.10'
 
     // Resiliency, Execution and Observability
     implementation 'org.springframework.retry:spring-retry:2.0.13'
