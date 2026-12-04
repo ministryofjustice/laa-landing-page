@@ -83,11 +83,12 @@ dependencyManagement {
             entry 'tomcat-embed-el'
             entry 'tomcat-embed-websocket'
         }
-        dependencySet(group: 'tools.jackson.core', version: '3.1.8') {
+        dependencySet(group: 'tools.jackson.core', version: '3.2.4') {
             entry 'jackson-core'
             entry 'jackson-databind'
         }
         dependencySet(group: 'com.fasterxml.jackson.core', version: '2.23.0') {
+            entry 'jackson-annotations'
             entry 'jackson-core'
             entry 'jackson-databind'
         }
