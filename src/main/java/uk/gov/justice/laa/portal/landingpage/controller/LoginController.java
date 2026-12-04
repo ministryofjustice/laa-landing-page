@@ -179,4 +179,9 @@ public class LoginController {
         return "logout";
     }
 
+    @GetMapping("/step-up-failed")
+    public String stepUpFailed() {
+        return "redirect:/?message=step-up-failed";
+    }
+
 }
