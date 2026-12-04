@@ -145,12 +145,12 @@ dependencies {
     implementation("uk.gov.justice.laa:laa-data-user-api-contracts:${dataUserApiContractsVersion}") { changing = true }
 
     // Micro-Architectural / Cloud SDKs
-    implementation('com.azure.spring:spring-cloud-azure-starter-active-directory:7.4.0') {
+    implementation('com.azure.spring:spring-cloud-azure-starter-active-directory:7.5.0') {
         exclude group: 'org.springframework.boot', module: 'spring-boot-jackson2'
         exclude group: 'com.fasterxml.jackson.core'
     }
     implementation 'com.azure:azure-identity'
-    implementation 'com.microsoft.graph:microsoft-graph:6.71.0'
+    implementation 'com.microsoft.graph:microsoft-graph:6.74.0'
     implementation 'software.amazon.awssdk:sqs:2.57.8'
     implementation 'software.amazon.awssdk:sts:2.54.20'
 
