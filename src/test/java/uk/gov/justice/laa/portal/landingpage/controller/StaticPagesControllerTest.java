@@ -41,6 +41,7 @@ class StaticPagesControllerTest {
     @BeforeEach
     void setUp() {
         model = new ExtendedModelMap();
+        ReflectionTestUtils.setField(staticPagesController, "unauthenticatedStartPageEnabled", true);
     }
 
     @Test
@@ -154,6 +155,8 @@ class StaticPagesControllerTest {
 
     @Test
     void start_shouldRedirectToHomeWhenDisabled() {
+        ReflectionTestUtils.setField(staticPagesController, "unauthenticatedStartPageEnabled", false);
+
         assertThat(staticPagesController.start(model)).isEqualTo("redirect:/home");
     }
 
