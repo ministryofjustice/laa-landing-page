@@ -2,6 +2,8 @@ package uk.gov.justice.laa.portal.landingpage.service;
 
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.security.oauth2.client.web.OAuth2AuthorizedClientRepository;
 import org.springframework.stereotype.Service;
@@ -27,6 +29,8 @@ import java.util.UUID;
 @Service
 @RequiredArgsConstructor
 public class UserProfileQueryService {
+
+    private static final Logger log = LoggerFactory.getLogger(UserProfileQueryService.class);
 
     private final UserDataApiClient userDataApiClient;
     private final OAuth2AuthorizedClientRepository authorizedClients;
@@ -77,7 +81,12 @@ public class UserProfileQueryService {
 
     public List<RoleAssignmentContract.Role> assignableRoles(UUID profileId) {
         var result = call((token, oid, cid) -> userDataApiClient.queryAssignableRoles(token, oid, cid, profileId));
-        if (result == null || !validRoles(result.items())) {
+        if (result == null) {
+            log.warn("Assignable-roles response was null for profileId={}", profileId);
+            throw unavailable();
+        }
+        if (!validRoles(result.items())) {
+            log.warn("Assignable-roles response failed validation for profileId={}: items={}", profileId, result.items());
             throw unavailable();
         }
         return result.items();
@@ -86,9 +95,10 @@ public class UserProfileQueryService {
     public void assignRoles(UUID profileId, List<UUID> roleIds) {
         var command = new RoleAssignmentContract.Command(profileId, roleIds);
         var result = call((token, oid, cid) -> userDataApiClient.assignAppRoles(token, oid, cid, command));
-        if (result == null || !profileId.equals(result.userProfileId()) || !validRoles(result.assignedRoles())
-                || !new HashSet<>(result.assignedRoles().stream().map(RoleAssignmentContract.Role::appRoleId).toList())
-                        .containsAll(roleIds)) {
+        // assign-app-roles returns the shared CommandResult{success, message} shape, not an echo of
+        // the roles granted - there's no role list to cross-check the request against.
+        if (result == null || !result.success()) {
+            log.warn("Assign-app-roles failed for profileId={}, roleIds={}: result={}", profileId, roleIds, result);
             throw unavailable();
         }
     }
@@ -96,7 +106,7 @@ public class UserProfileQueryService {
     private boolean validRoles(List<RoleAssignmentContract.Role> roles) {
         var ids = new HashSet<UUID>();
         return roles != null && roles.stream().allMatch(role -> role != null && role.appRoleId() != null
-                && role.appRoleName() != null && !role.appRoleName().isBlank() && ids.add(role.appRoleId()));
+                && role.name() != null && !role.name().isBlank() && ids.add(role.appRoleId()));
     }
 
     private UserSearchResultsDto toSearchResult(UserProfileQueryPage.Profile profile) {
@@ -114,6 +124,9 @@ public class UserProfileQueryService {
         try {
             return UserDataApiSession.call(authorizedClients, requests.getObject(), query);
         } catch (RestClientException e) {
+            // Response-body deserialization failures (e.g. a contract mismatch with the data API)
+            // surface here as RestClientException with no onStatus log, so log it explicitly.
+            log.warn("Data API call failed: {}", e.toString(), e);
             throw unavailable();
         }
     }

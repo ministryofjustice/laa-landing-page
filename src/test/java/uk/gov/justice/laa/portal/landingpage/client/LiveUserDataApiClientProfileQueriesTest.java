@@ -99,10 +99,28 @@ class LiveUserDataApiClientProfileQueriesTest {
                 .andExpect(method(HttpMethod.GET))
                 .andExpect(header("Authorization", "Bearer alice-delegated-token"))
                 .andRespond(withSuccess("""
-                    {"items":[{"appRoleId":"%s","appRoleName":"Billing Approver"}]}
+                    {"items":[{"appRoleId":"%s","name":"Billing Approver","assigned":false}]}
                     """.formatted(BILLING_ID), MediaType.APPLICATION_JSON));
         assertThat(client.queryAssignableRoles("alice-login-token", "alice-oid", "cid", BOB_ID).items())
-                .containsExactly(new RoleAssignmentContract.Role(BILLING_ID, "Billing Approver"));
+                .containsExactly(new RoleAssignmentContract.Role(BILLING_ID, "Billing Approver", false));
+        server.verify();
+    }
+
+    @Test
+    void assignAppRolesReturnsTheCommandResultOnSuccess() {
+        // The real data-api's assign-app-roles command returns the shared CommandResult{success, message}
+        // shape, like every other command endpoint - not an echo of the roles granted.
+        server.expect(requestTo("https://data-api.example/api/v1/commands/user-profiles/assign-app-roles"))
+                .andExpect(method(HttpMethod.POST))
+                .andRespond(withSuccess("""
+                    {"success":true,"message":"Roles updated."}
+                    """, MediaType.APPLICATION_JSON));
+
+        var command = new RoleAssignmentContract.Command(BOB_ID, java.util.List.of(BILLING_ID));
+        var result = client.assignAppRoles("alice-login-token", "alice-oid", "cid", command);
+
+        assertThat(result.success()).isTrue();
+        assertThat(result.message()).isEqualTo("Roles updated.");
         server.verify();
     }
 

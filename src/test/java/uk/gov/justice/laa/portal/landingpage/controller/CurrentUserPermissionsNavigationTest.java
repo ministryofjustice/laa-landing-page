@@ -10,12 +10,15 @@ import org.thymeleaf.spring6.SpringTemplateEngine;
 import org.thymeleaf.templateresolver.ClassLoaderTemplateResolver;
 import org.thymeleaf.web.servlet.JakartaServletWebApplication;
 import uk.gov.justice.laa.portal.landingpage.client.RoleAssignmentContract;
+import uk.gov.justice.laa.portal.landingpage.dto.AppDto;
+import uk.gov.justice.laa.portal.landingpage.entity.AppType;
 import uk.gov.justice.laa.datauserapi.contracts.domain.UserType;
 import uk.gov.justice.laa.datauserapi.contracts.domain.UserAccountStatus;
 import uk.gov.justice.laa.datauserapi.contracts.dto.AppRoleView;
 import uk.gov.justice.laa.datauserapi.contracts.dto.OfficeView;
 import uk.gov.justice.laa.datauserapi.contracts.response.UserProfileDetailView;
 import uk.gov.justice.laa.portal.landingpage.dto.CurrentUserPermissions;
+import uk.gov.justice.laa.portal.landingpage.viewmodel.AppRoleViewModel;
 
 import java.util.List;
 import java.util.Map;
@@ -149,6 +152,33 @@ class CurrentUserPermissionsNavigationTest {
     }
 
     @Test
+    void apiRoleAssignmentAppsRendersGroupedAppsForSelection() {
+        var servletContext = new MockServletContext();
+        var webApplication = JakartaServletWebApplication.buildApplication(servletContext);
+        var exchange = webApplication.buildExchange(new MockHttpServletRequest(servletContext), new MockHttpServletResponse());
+        var context = new WebContext(exchange);
+        UUID id = UUID.randomUUID();
+        UUID roleId = UUID.randomUUID();
+        var profile = new UserProfileDetailView(id, true, UserType.EXTERNAL, "bob@example.test", "Bob",
+                "Legal Services", "12345", false, null, null, true, null, false, true, List.of(), List.of());
+        var app = AppDto.builder().id(UUID.randomUUID().toString()).name("Billing").ordinal(0)
+                .appType(AppType.LAA).selected(true).build();
+        context.setVariables(Map.of("profile", profile,
+                "assignableRoles", List.of(new RoleAssignmentContract.Role(roleId, "Billing Approver", false)),
+                "apps", List.of(app),
+                "groupedApps", Map.of(AppType.LAA, List.of(app))));
+
+        String rendered = templateEngine().process("assign-user-roles-api-apps", Set.of("#main-content"), context);
+
+        assertThat(rendered)
+                .contains("Which services will Bob be granted access to?", "Legal Aid Services", "Billing",
+                        "name=\"apps\"", "value=\"" + app.getId() + "\"", "checked",
+                        "action=\"/admin/users/manage/" + id + "/assign-roles\"", "Continue");
+        assertThat(templateEngine().process("assign-user-roles-api-apps", Set.of("#breadcrumbs"), context))
+                .contains("govuk-back-link", "/admin/users/manage/" + id);
+    }
+
+    @Test
     void apiRoleAssignmentErrorSummaryIsInitializedAndLinkedToItsHeading() {
         var servletContext = new MockServletContext();
         var webApplication = JakartaServletWebApplication.buildApplication(servletContext);
@@ -158,8 +188,14 @@ class CurrentUserPermissionsNavigationTest {
         UUID roleId = UUID.randomUUID();
         var profile = new UserProfileDetailView(id, true, UserType.EXTERNAL, "bob@example.test", "Bob",
                 "Legal Services", "12345", false, null, null, true, null, false, true, List.of(), List.of());
+        var app = AppDto.builder().id(UUID.randomUUID().toString()).name("Billing").ordinal(0).build();
+        var roleViewModel = AppRoleViewModel.builder().id(roleId.toString()).name("Billing Approver")
+                .appOrdinal(0).ordinal(0).build();
         context.setVariables(Map.of("profile", profile,
-                "assignableRoles", List.of(new RoleAssignmentContract.Role(roleId, "Billing Approver")),
+                "assignableRoles", List.of(new RoleAssignmentContract.Role(roleId, "Billing Approver", false)),
+                "roles", List.of(roleViewModel),
+                "currentApp", app,
+                "selectedAppIndex", 0,
                 "errorMessage", "Select at least one role."));
 
         String rendered = templateEngine().process("assign-user-roles-api", Set.of("#main-content"), context);
@@ -170,13 +206,41 @@ class CurrentUserPermissionsNavigationTest {
                 .contains("id=\"assign-role-error-summary-title\"")
                 .contains("aria-describedby=\"assign-role-error-summary-description\"")
                 .contains("id=\"assign-role-error-summary-description\"")
-                .contains("href=\"#role-" + roleId + "\"", "Select at least one role.")
+                .contains("href=\"#role-input-" + roleId + "\"", "Select at least one role.")
                 .contains("govuk-form-group--error", "aria-describedby=\"roles-hint roles-error\"")
-                .contains("Which roles will Bob be granted?", "Existing roles cannot be removed here.",
+                .contains("Which roles will Bob be granted for Billing?", "Existing roles cannot be removed here.",
                         "name=\"appRoleIds\"", "value=\"" + roleId + "\"",
-                        "action=\"/admin/users/manage/" + id + "/assign-roles\"", "Cancel");
+                        "action=\"/admin/users/manage/" + id + "/assign-roles/roles\"", "Cancel");
         assertThat(templateEngine().process("assign-user-roles-api", Set.of("#breadcrumbs"), context))
                 .contains("govuk-back-link", "/admin/users/manage/" + id);
+    }
+
+    @Test
+    void apiRoleAssignmentCheckAnswerRendersGroupedRolesWithChangeLinks() {
+        var servletContext = new MockServletContext();
+        var webApplication = JakartaServletWebApplication.buildApplication(servletContext);
+        var exchange = webApplication.buildExchange(new MockHttpServletRequest(servletContext), new MockHttpServletResponse());
+        var context = new WebContext(exchange);
+        UUID id = UUID.randomUUID();
+        var profile = new UserProfileDetailView(id, true, UserType.EXTERNAL, "bob@example.test", "Bob",
+                "Legal Services", "12345", false, null, null, true, null, false, true, List.of(), List.of());
+        var userRole = uk.gov.justice.laa.portal.landingpage.model.UserRole.builder()
+                .appName("Billing").roleName("Billing Approver")
+                .url("/admin/users/manage/" + id + "/assign-roles?selectedAppIndex=0")
+                .totalAppRoles(2)
+                .build();
+        context.setVariables(Map.of("profile", profile,
+                "selectedAppRolesGrouped", Map.of("Billing", List.of(userRole)),
+                "selectedApps", List.of("Billing"),
+                "appsChangeUrl", "/admin/users/manage/" + id + "/assign-roles",
+                "backUrl", "/admin/users/manage/" + id + "/assign-roles?selectedAppIndex=0"));
+
+        String rendered = templateEngine().process("assign-user-roles-api-check-answer", Set.of("#main-content"), context);
+
+        assertThat(rendered)
+                .contains("Check your answers and confirm", "Services", "Billing", "Billing Approver",
+                        "action=\"/admin/users/manage/" + id + "/assign-roles/check-answer\"",
+                        "Change", "selectedAppIndex=0", "Confirm");
     }
 
     @Test
@@ -191,11 +255,10 @@ class CurrentUserPermissionsNavigationTest {
         context.setVariables(Map.of("profile", profile, "assignableRoles", List.of(),
                 "errorMessage", "Select at least one role."));
 
-        assertThat(templateEngine().process("assign-user-roles-api", Set.of("#main-content"), context))
-                .contains("Which roles will Bob be granted?", "There are no roles available to assign.",
-                        "href=\"#role-options\"", "id=\"role-options\"", "tabindex=\"-1\"",
+        assertThat(templateEngine().process("assign-user-roles-api-apps", Set.of("#main-content"), context))
+                .contains("Which services will Bob be granted access to?", "There are no services available to assign.",
                         "/admin/users/manage/" + id)
-                .doesNotContain("name=\"appRoleIds\"", "type=\"submit\"");
+                .doesNotContain("name=\"apps\"", "type=\"submit\"");
     }
 
     private SpringTemplateEngine templateEngine() {

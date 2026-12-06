@@ -9,7 +9,9 @@ import uk.gov.justice.laa.datauserapi.contracts.domain.UserProfileSilasStatus;
 import uk.gov.justice.laa.datauserapi.contracts.domain.UserType;
 import uk.gov.justice.laa.datauserapi.contracts.request.BulkDeactivateFirmUsersRequest;
 import uk.gov.justice.laa.datauserapi.contracts.request.CreateUserAccountRequest;
+import uk.gov.justice.laa.datauserapi.contracts.request.DeactivateUserRequest;
 import uk.gov.justice.laa.datauserapi.contracts.request.DeleteUserRequest;
+import uk.gov.justice.laa.datauserapi.contracts.request.ReactivateUserRequest;
 import uk.gov.justice.laa.datauserapi.contracts.request.UpdateUserDetailsRequest;
 import uk.gov.justice.laa.datauserapi.contracts.response.CommandResult;
 import uk.gov.justice.laa.datauserapi.contracts.response.CreateUserAccountResponse;
@@ -119,6 +121,18 @@ public class DoNothingUserDataApiClient implements UserDataApiClient {
         throw disabled();
     }
 
+    @Override
+    public CommandResult deactivateUser(String userAccessToken, String userOid, String correlationId,
+                                        DeactivateUserRequest request) {
+        throw disabled();
+    }
+
+    @Override
+    public CommandResult reactivateUser(String userAccessToken, String userOid, String correlationId,
+                                        ReactivateUserRequest request) {
+        throw disabled();
+    }
+
     private UserDataApiClientException disabled() {
         logger.error("Data API call requested but USER_DATA_API_CALLS_ENABLED=false");
         return new UserDataApiClientException("Data API calls are disabled", 503);
@@ -130,8 +144,8 @@ public class DoNothingUserDataApiClient implements UserDataApiClient {
     }
 
     @Override
-    public RoleAssignmentContract.Result assignAppRoles(String userAccessToken, String userOid, String correlationId,
-                                                         RoleAssignmentContract.Command command) {
+    public CommandResult assignAppRoles(String userAccessToken, String userOid, String correlationId,
+                                         RoleAssignmentContract.Command command) {
         throw disabled();
     }
 }

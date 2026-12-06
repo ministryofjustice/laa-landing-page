@@ -35,6 +35,7 @@ import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import org.mockito.Mock;
 import org.mockito.Mockito;
@@ -714,6 +715,208 @@ class UserControllerTest {
     }
 
     @Test
+    void editAccessAppsShowsCandidateAppsGroupedForSelection() {
+        ReflectionTestUtils.setField(userController, "manageUsersDataApiEnabled", true);
+        ReflectionTestUtils.setField(userController, "assignRolesDataApiEnabled", true);
+        UUID id = UUID.fromString(PROFILE_ID);
+        var profile = new UserProfileDetailView(id, true, uk.gov.justice.laa.datauserapi.contracts.domain.UserType.EXTERNAL,
+                "bob@example.test", "Bob", "Legal Services", "12345", false, null, null, false,
+                null, false, false, List.of(), List.of());
+        UUID roleId = UUID.randomUUID();
+        UUID otherRoleId = UUID.randomUUID();
+        var options = List.of(new RoleAssignmentContract.Role(roleId, "Billing Approver", false),
+                new RoleAssignmentContract.Role(otherRoleId, "Billing Viewer", false));
+        var app = AppDto.builder().id(UUID.randomUUID().toString()).name("Billing").ordinal(0).build();
+        var appRoleDto = AppRoleDto.builder().id(roleId.toString()).name("Billing Approver").ordinal(0).app(app).build();
+        var otherAppRoleDto = AppRoleDto.builder().id(otherRoleId.toString()).name("Billing Viewer").ordinal(1).app(app).build();
+        when(userProfileQueryService.getProfile(id)).thenReturn(profile);
+        when(userProfileQueryService.assignableRoles(id)).thenReturn(options);
+        when(appRoleService.getByIds(any())).thenReturn(List.of(appRoleDto, otherAppRoleDto));
+        MockHttpSession testSession = new MockHttpSession();
+
+        assertThat(userController.editApiRoleAssignmentApps(PROFILE_ID, null, model, testSession))
+                .isEqualTo("assign-user-roles-api-apps");
+        assertThat(model.getAttribute("assignableRoles")).isEqualTo(options);
+        assertThat(model.getAttribute("apps")).isEqualTo(List.of(app));
+    }
+
+    @Test
+    void editAccessAppsPreSelectsAppsWithAlreadyAssignedRoles() {
+        ReflectionTestUtils.setField(userController, "manageUsersDataApiEnabled", true);
+        ReflectionTestUtils.setField(userController, "assignRolesDataApiEnabled", true);
+        UUID id = UUID.fromString(PROFILE_ID);
+        var profile = new UserProfileDetailView(id, true, uk.gov.justice.laa.datauserapi.contracts.domain.UserType.EXTERNAL,
+                "bob@example.test", "Bob", "Legal Services", "12345", false, null, null, false,
+                null, false, false, List.of(), List.of());
+        UUID roleId = UUID.randomUUID();
+        var options = List.of(new RoleAssignmentContract.Role(roleId, "Billing Approver", true));
+        var app = AppDto.builder().id(UUID.randomUUID().toString()).name("Billing").ordinal(0).build();
+        var appRoleDto = AppRoleDto.builder().id(roleId.toString()).name("Billing Approver").ordinal(0).app(app).build();
+        when(userProfileQueryService.getProfile(id)).thenReturn(profile);
+        when(userProfileQueryService.assignableRoles(id)).thenReturn(options);
+        when(appRoleService.getByIds(any())).thenReturn(List.of(appRoleDto));
+        MockHttpSession testSession = new MockHttpSession();
+
+        userController.editApiRoleAssignmentApps(PROFILE_ID, null, model, testSession);
+
+        @SuppressWarnings("unchecked")
+        var renderedApps = (List<AppDto>) model.getAttribute("apps");
+        assertThat(renderedApps).hasSize(1);
+        assertThat(renderedApps.getFirst().isSelected()).isTrue();
+    }
+
+    @Test
+    void editAccessRolesLocksAlreadyAssignedRoleAndOnlyRequiresNewSelection() {
+        ReflectionTestUtils.setField(userController, "manageUsersDataApiEnabled", true);
+        ReflectionTestUtils.setField(userController, "assignRolesDataApiEnabled", true);
+        UUID id = UUID.fromString(PROFILE_ID);
+        var profile = new UserProfileDetailView(id, true, uk.gov.justice.laa.datauserapi.contracts.domain.UserType.EXTERNAL,
+                "bob@example.test", "Bob", "Legal Services", "12345", false, null, null, false,
+                null, false, false, List.of(), List.of());
+        UUID assignedRoleId = UUID.randomUUID();
+        UUID addableRoleId = UUID.randomUUID();
+        UUID secondAddableRoleId = UUID.randomUUID();
+        var options = List.of(new RoleAssignmentContract.Role(assignedRoleId, "Billing Approver", true),
+                new RoleAssignmentContract.Role(addableRoleId, "Billing Viewer", false),
+                new RoleAssignmentContract.Role(secondAddableRoleId, "Billing Admin", false));
+        var app = AppDto.builder().id(UUID.randomUUID().toString()).name("Billing").ordinal(0).build();
+        var assignedAppRoleDto = AppRoleDto.builder().id(assignedRoleId.toString()).name("Billing Approver")
+                .ordinal(0).app(app).build();
+        var addableAppRoleDto = AppRoleDto.builder().id(addableRoleId.toString()).name("Billing Viewer")
+                .ordinal(1).app(app).build();
+        var secondAddableAppRoleDto = AppRoleDto.builder().id(secondAddableRoleId.toString()).name("Billing Admin")
+                .ordinal(2).app(app).build();
+        when(userProfileQueryService.getProfile(id)).thenReturn(profile);
+        when(userProfileQueryService.assignableRoles(id)).thenReturn(options);
+        when(appRoleService.getByIds(any())).thenReturn(List.of(assignedAppRoleDto, addableAppRoleDto, secondAddableAppRoleDto));
+        MockHttpSession testSession = new MockHttpSession();
+        userController.editApiRoleAssignmentApps(PROFILE_ID, null, model, testSession);
+        userController.saveApiRoleAssignmentApps(PROFILE_ID, List.of(app.getId()), testSession);
+
+        assertThat(userController.editApiRoleAssignmentRoles(PROFILE_ID, 0, model, testSession))
+                .isEqualTo("assign-user-roles-api");
+
+        @SuppressWarnings("unchecked")
+        var renderedRoles = (List<AppRoleViewModel>) model.getAttribute("roles");
+        var assignedRole = renderedRoles.stream().filter(r -> r.getId().equals(assignedRoleId.toString())).findFirst().orElseThrow();
+        var addableRole = renderedRoles.stream().filter(r -> r.getId().equals(addableRoleId.toString())).findFirst().orElseThrow();
+        assertThat(assignedRole.isSelected()).isTrue();
+        assertThat(assignedRole.isChangeNotAllowed()).isTrue();
+        assertThat(addableRole.isSelected()).isFalse();
+        assertThat(addableRole.isChangeNotAllowed()).isFalse();
+    }
+
+    @Test
+    void checkAnswerSubmitSendsBothTheNewlyCheckedRoleAndAnyAlreadyHeldRoleForTheApp() {
+        // Guards against a request payload that is built solely from Role.assigned()==true roles:
+        // the submitted appRoleIds must include a role the user newly ticked on the roles page,
+        // alongside any role they already held for that same app.
+        ReflectionTestUtils.setField(userController, "manageUsersDataApiEnabled", true);
+        ReflectionTestUtils.setField(userController, "assignRolesDataApiEnabled", true);
+        UUID id = UUID.fromString(PROFILE_ID);
+        var profile = new UserProfileDetailView(id, true, uk.gov.justice.laa.datauserapi.contracts.domain.UserType.EXTERNAL,
+                "bob@example.test", "Bob", "Legal Services", "12345", false, null, null, false,
+                null, false, false, List.of(), List.of());
+        UUID assignedRoleId = UUID.randomUUID();
+        UUID newlySelectedRoleId = UUID.randomUUID();
+        UUID notSelectedRoleId = UUID.randomUUID();
+        var options = List.of(new RoleAssignmentContract.Role(assignedRoleId, "Billing Approver", true),
+                new RoleAssignmentContract.Role(newlySelectedRoleId, "Billing Viewer", false),
+                new RoleAssignmentContract.Role(notSelectedRoleId, "Billing Admin", false));
+        var app = AppDto.builder().id(UUID.randomUUID().toString()).name("Billing").ordinal(0).build();
+        var assignedAppRoleDto = AppRoleDto.builder().id(assignedRoleId.toString()).name("Billing Approver")
+                .ordinal(0).app(app).build();
+        var newlySelectedAppRoleDto = AppRoleDto.builder().id(newlySelectedRoleId.toString()).name("Billing Viewer")
+                .ordinal(1).app(app).build();
+        var notSelectedAppRoleDto = AppRoleDto.builder().id(notSelectedRoleId.toString()).name("Billing Admin")
+                .ordinal(2).app(app).build();
+        when(userProfileQueryService.getProfile(id)).thenReturn(profile);
+        when(userProfileQueryService.assignableRoles(id)).thenReturn(options);
+        when(appRoleService.getByIds(any())).thenReturn(List.of(assignedAppRoleDto, newlySelectedAppRoleDto, notSelectedAppRoleDto));
+        MockHttpSession testSession = new MockHttpSession();
+        userController.editApiRoleAssignmentApps(PROFILE_ID, null, model, testSession);
+        userController.saveApiRoleAssignmentApps(PROFILE_ID, List.of(app.getId()), testSession);
+        userController.editApiRoleAssignmentRoles(PROFILE_ID, 0, model, testSession);
+
+        // Simulate the roles-page form POST: only the non-disabled "Billing Viewer" checkbox is
+        // ticked by the user (the already-assigned "Billing Approver" checkbox is disabled, so a
+        // real browser would never submit it here).
+        var rolesRedirect = new RedirectAttributesModelMap();
+        userController.saveApiRoleAssignmentRoles(PROFILE_ID, List.of(newlySelectedRoleId.toString()), 0, testSession, rolesRedirect);
+
+        var checkAnswerRedirect = new RedirectAttributesModelMap();
+        assertThat(userController.apiRoleAssignmentCheckAnswerSubmit(PROFILE_ID, testSession, checkAnswerRedirect))
+                .isEqualTo("redirect:/admin/users/manage/" + id);
+
+        verify(userProfileQueryService).assignRoles(eq(id), argThat(roleIds ->
+                roleIds.containsAll(List.of(newlySelectedRoleId, assignedRoleId)) && !roleIds.contains(notSelectedRoleId)));
+    }
+
+    @Test
+    void checkAnswerDisplaysAlreadyAssignedRoleWhenNoNewRoleWasSelected() {
+        ReflectionTestUtils.setField(userController, "manageUsersDataApiEnabled", true);
+        ReflectionTestUtils.setField(userController, "assignRolesDataApiEnabled", true);
+        UUID id = UUID.fromString(PROFILE_ID);
+        var profile = new UserProfileDetailView(id, true, uk.gov.justice.laa.datauserapi.contracts.domain.UserType.EXTERNAL,
+                "bob@example.test", "Bob", "Legal Services", "12345", false, null, null, false,
+                null, false, false, List.of(), List.of());
+        UUID assignedRoleId = UUID.randomUUID();
+        var options = List.of(new RoleAssignmentContract.Role(assignedRoleId, "Billing Approver", true));
+        var app = AppDto.builder().id(UUID.randomUUID().toString()).name("Billing").ordinal(0).build();
+        var assignedAppRoleDto = AppRoleDto.builder().id(assignedRoleId.toString()).name("Billing Approver")
+                .ordinal(0).app(app).build();
+        when(userProfileQueryService.getProfile(id)).thenReturn(profile);
+        when(userProfileQueryService.assignableRoles(id)).thenReturn(options);
+        when(appRoleService.getByIds(any())).thenReturn(List.of(assignedAppRoleDto));
+        MockHttpSession testSession = new MockHttpSession();
+        userController.editApiRoleAssignmentApps(PROFILE_ID, null, model, testSession);
+        userController.saveApiRoleAssignmentApps(PROFILE_ID, List.of(app.getId()), testSession);
+        // A single already-assigned role with no addable roles is auto-skipped straight to check-answer.
+        assertThat(userController.editApiRoleAssignmentRoles(PROFILE_ID, 0, model, testSession))
+                .isEqualTo("redirect:/admin/users/manage/" + id + "/assign-roles/check-answer");
+
+        assertThat(userController.apiRoleAssignmentCheckAnswer(PROFILE_ID, model, testSession))
+                .isEqualTo("assign-user-roles-api-check-answer");
+
+        @SuppressWarnings("unchecked")
+        var selectedApps = (List<String>) model.getAttribute("selectedApps");
+        assertThat(selectedApps).containsExactly("Billing");
+        @SuppressWarnings("unchecked")
+        var grouped = (Map<String, List<UserRole>>) model.getAttribute("selectedAppRolesGrouped");
+        assertThat(grouped.get("Billing")).singleElement().satisfies(role -> {
+            assertThat(role.getRoleName()).isEqualTo("Billing Approver");
+            assertThat(role.isAlreadyAssigned()).isTrue();
+        });
+    }
+
+    @Test
+    void checkAnswerSubmitResendsAlreadyAssignedRolesWhenNoNewRoleWasSelected() {
+        ReflectionTestUtils.setField(userController, "manageUsersDataApiEnabled", true);
+        ReflectionTestUtils.setField(userController, "assignRolesDataApiEnabled", true);
+        UUID id = UUID.fromString(PROFILE_ID);
+        var profile = new UserProfileDetailView(id, true, uk.gov.justice.laa.datauserapi.contracts.domain.UserType.EXTERNAL,
+                "bob@example.test", "Bob", "Legal Services", "12345", false, null, null, false,
+                null, false, false, List.of(), List.of());
+        UUID assignedRoleId = UUID.randomUUID();
+        var options = List.of(new RoleAssignmentContract.Role(assignedRoleId, "Billing Approver", true));
+        var app = AppDto.builder().id(UUID.randomUUID().toString()).name("Billing").ordinal(0).build();
+        var assignedAppRoleDto = AppRoleDto.builder().id(assignedRoleId.toString()).name("Billing Approver")
+                .ordinal(0).app(app).build();
+        when(userProfileQueryService.getProfile(id)).thenReturn(profile);
+        when(userProfileQueryService.assignableRoles(id)).thenReturn(options);
+        when(appRoleService.getByIds(any())).thenReturn(List.of(assignedAppRoleDto));
+        MockHttpSession testSession = new MockHttpSession();
+        userController.editApiRoleAssignmentApps(PROFILE_ID, null, model, testSession);
+        userController.saveApiRoleAssignmentApps(PROFILE_ID, List.of(app.getId()), testSession);
+        userController.editApiRoleAssignmentRoles(PROFILE_ID, 0, model, testSession);
+
+        var redirect = new RedirectAttributesModelMap();
+        assertThat(userController.apiRoleAssignmentCheckAnswerSubmit(PROFILE_ID, testSession, redirect))
+                .isEqualTo("redirect:/admin/users/manage/" + id);
+        verify(userProfileQueryService).assignRoles(id, List.of(assignedRoleId));
+    }
+
+    @Test
     void editAccessUsesTargetAwareRoleOptions() {
         ReflectionTestUtils.setField(userController, "manageUsersDataApiEnabled", true);
         ReflectionTestUtils.setField(userController, "assignRolesDataApiEnabled", true);
@@ -721,24 +924,77 @@ class UserControllerTest {
         var profile = new UserProfileDetailView(id, true, uk.gov.justice.laa.datauserapi.contracts.domain.UserType.EXTERNAL,
                 "bob@example.test", "Bob", "Legal Services", "12345", false, null, null, false,
                 null, false, false, List.of(), List.of());
-        var options = List.of(new RoleAssignmentContract.Role(UUID.randomUUID(), "Billing Approver"));
+        UUID roleId = UUID.randomUUID();
+        UUID otherRoleId = UUID.randomUUID();
+        var options = List.of(new RoleAssignmentContract.Role(roleId, "Billing Approver", false),
+                new RoleAssignmentContract.Role(otherRoleId, "Billing Viewer", false));
+        var app = AppDto.builder().id(UUID.randomUUID().toString()).name("Billing").ordinal(0).build();
+        var appRoleDto = AppRoleDto.builder().id(roleId.toString()).name("Billing Approver").ordinal(0).app(app).build();
+        var otherAppRoleDto = AppRoleDto.builder().id(otherRoleId.toString()).name("Billing Viewer").ordinal(1).app(app).build();
         when(userProfileQueryService.getProfile(id)).thenReturn(profile);
         when(userProfileQueryService.assignableRoles(id)).thenReturn(options);
+        when(appRoleService.getByIds(any())).thenReturn(List.of(appRoleDto, otherAppRoleDto));
+        MockHttpSession testSession = new MockHttpSession();
+        userController.editApiRoleAssignmentApps(PROFILE_ID, null, model, testSession);
+        userController.saveApiRoleAssignmentApps(PROFILE_ID, List.of(app.getId()), testSession);
 
-        assertThat(userController.editApiRoleAssignments(PROFILE_ID, model)).isEqualTo("assign-user-roles-api");
-        assertThat(model.getAttribute("assignableRoles")).isEqualTo(options);
+        assertThat(userController.editApiRoleAssignmentRoles(PROFILE_ID, 0, model, testSession))
+                .isEqualTo("assign-user-roles-api");
+        assertThat(model.getAttribute("currentApp")).isEqualTo(app);
     }
 
     @Test
-    void saveAccessDelegatesToCommandAndDoesNotUseOptionsAsAuthorization() {
+    void editAccessAutoSelectsSingleRoleAppAndGoesToCheckAnswers() {
+        ReflectionTestUtils.setField(userController, "manageUsersDataApiEnabled", true);
+        ReflectionTestUtils.setField(userController, "assignRolesDataApiEnabled", true);
+        UUID id = UUID.fromString(PROFILE_ID);
+        var profile = new UserProfileDetailView(id, true, uk.gov.justice.laa.datauserapi.contracts.domain.UserType.EXTERNAL,
+                "bob@example.test", "Bob", "Legal Services", "12345", false, null, null, false,
+                null, false, false, List.of(), List.of());
+        UUID roleId = UUID.randomUUID();
+        var options = List.of(new RoleAssignmentContract.Role(roleId, "Billing Approver", false));
+        var app = AppDto.builder().id(UUID.randomUUID().toString()).name("Billing").ordinal(0).build();
+        var appRoleDto = AppRoleDto.builder().id(roleId.toString()).name("Billing Approver").ordinal(0).app(app).build();
+        when(userProfileQueryService.getProfile(id)).thenReturn(profile);
+        when(userProfileQueryService.assignableRoles(id)).thenReturn(options);
+        when(appRoleService.getByIds(any())).thenReturn(List.of(appRoleDto));
+        MockHttpSession testSession = new MockHttpSession();
+        userController.editApiRoleAssignmentApps(PROFILE_ID, null, model, testSession);
+        userController.saveApiRoleAssignmentApps(PROFILE_ID, List.of(app.getId()), testSession);
+
+        assertThat(userController.editApiRoleAssignmentRoles(PROFILE_ID, 0, model, testSession))
+                .isEqualTo("redirect:/admin/users/manage/" + id + "/assign-roles/check-answer");
+    }
+
+    @Test
+    void saveAccessStoresSelectionAndMovesToCheckAnswers() {
         ReflectionTestUtils.setField(userController, "manageUsersDataApiEnabled", true);
         ReflectionTestUtils.setField(userController, "assignRolesDataApiEnabled", true);
         UUID id = UUID.fromString(PROFILE_ID);
         UUID role = UUID.randomUUID();
         var redirect = new RedirectAttributesModelMap();
+        MockHttpSession testSession = new MockHttpSession();
+        var app = AppDto.builder().id(UUID.randomUUID().toString()).name("Billing").ordinal(0).build();
+        testSession.setAttribute("apiRoleAssignmentApps", List.of(app));
 
-        assertThat(userController.saveApiRoleAssignments(PROFILE_ID, List.of(role.toString()), redirect))
-                .isEqualTo("redirect:/admin/users/manage/{id}");
+        assertThat(userController.saveApiRoleAssignmentRoles(PROFILE_ID, List.of(role.toString()), 0, testSession, redirect))
+                .isEqualTo("redirect:/admin/users/manage/" + id + "/assign-roles/check-answer");
+        verify(userProfileQueryService, never()).assignRoles(any(), any());
+        verify(userProfileQueryService, never()).assignableRoles(any());
+    }
+
+    @Test
+    void checkAnswerSubmitDelegatesToCommandAndDoesNotUseOptionsAsAuthorization() {
+        ReflectionTestUtils.setField(userController, "manageUsersDataApiEnabled", true);
+        ReflectionTestUtils.setField(userController, "assignRolesDataApiEnabled", true);
+        UUID id = UUID.fromString(PROFILE_ID);
+        UUID role = UUID.randomUUID();
+        var redirect = new RedirectAttributesModelMap();
+        MockHttpSession testSession = new MockHttpSession();
+        testSession.setAttribute("apiRoleAssignmentSelectedRoles", Map.of(0, List.of(role.toString())));
+
+        assertThat(userController.apiRoleAssignmentCheckAnswerSubmit(PROFILE_ID, testSession, redirect))
+                .isEqualTo("redirect:/admin/users/manage/" + id);
         assertThat(redirect.getFlashAttributes()).containsKey("roleAssignmentSuccess");
         verify(userProfileQueryService).assignRoles(id, List.of(role));
         verify(userProfileQueryService, never()).assignableRoles(any());

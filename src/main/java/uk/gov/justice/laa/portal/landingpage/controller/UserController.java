@@ -18,6 +18,7 @@ import java.util.TreeSet;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.jetbrains.annotations.NotNull;
 import org.modelmapper.ModelMapper;
@@ -61,6 +62,7 @@ import uk.gov.justice.laa.datauserapi.contracts.response.CreateUserAccountRespon
 import uk.gov.justice.laa.datauserapi.contracts.response.UserProfileDetailView;
 import uk.gov.justice.laa.datauserapi.contracts.response.UserAccountSummaryView;
 import uk.gov.justice.laa.datauserapi.contracts.request.UpdateUserDetailsRequest;
+import uk.gov.justice.laa.portal.landingpage.client.RoleAssignmentContract;
 import uk.gov.justice.laa.portal.landingpage.client.UserDataApiClientException;
 import uk.gov.justice.laa.portal.landingpage.client.UserProfileQuery;
 import uk.gov.justice.laa.portal.landingpage.config.DataApiFeatureFlagService;
@@ -292,7 +294,7 @@ public class UserController {
                                              FirmSearchForm firmSearch, boolean firmAdmins, boolean multiFirmUsers) {
         String sortField = switch (sort == null ? "" : sort) {
             case "firmName", "email", "userType" -> sort;
-            case "userProfileStatus" -> "profileStatus";
+            case "userProfileStatus" -> "silasStatus";
             default -> "fullName";
         };
         String firmId = null;
@@ -592,9 +594,20 @@ public class UserController {
         return "manage-user-api";
     }
 
+    private static final String API_ROLE_ASSIGNMENT_CANDIDATE_APPS_SESSION_KEY = "apiRoleAssignmentCandidateApps";
+    private static final String API_ROLE_ASSIGNMENT_ROLES_BY_APP_ID_SESSION_KEY = "apiRoleAssignmentRolesByAppId";
+    private static final String API_ROLE_ASSIGNMENT_SELECTED_APP_IDS_SESSION_KEY = "apiRoleAssignmentSelectedAppIds";
+    private static final String API_ROLE_ASSIGNMENT_ASSIGNED_ROLE_IDS_SESSION_KEY = "apiRoleAssignmentAssignedRoleIds";
+    private static final String API_ROLE_ASSIGNMENT_APPS_SESSION_KEY = "apiRoleAssignmentApps";
+    private static final String API_ROLE_ASSIGNMENT_ROLES_BY_APP_SESSION_KEY = "apiRoleAssignmentRolesByApp";
+    private static final String API_ROLE_ASSIGNMENT_SELECTED_ROLES_SESSION_KEY = "apiRoleAssignmentSelectedRoles";
+    private static final String API_ROLE_ASSIGNMENT_SELECTABLE_APP_INDEXES_SESSION_KEY = "apiRoleAssignmentSelectableAppIndexes";
+
     @GetMapping("/users/manage/{id}/assign-roles")
     @PreAuthorize("@accessControlService.hasCachedExternalRoleAssignmentPermission()")
-    public String editApiRoleAssignments(@PathVariable String id, Model model) {
+    public String editApiRoleAssignmentApps(@PathVariable String id,
+                                            @RequestParam(value = "errorMessage", required = false) String errorMessage,
+                                            Model model, HttpSession session) {
         requireApiRoleAssignment();
         UUID profileId = parseAssignmentId(id);
         var profile = userProfileQueryService.getProfile(profileId);
@@ -602,28 +615,361 @@ public class UserController {
             throw new AccessDeniedException("This role assignment journey is for external profiles");
         }
         model.addAttribute("profile", profile);
-        model.addAttribute("assignableRoles", userProfileQueryService.assignableRoles(profileId));
         model.addAttribute(ModelAttributes.PAGE_TITLE, "Edit access - " + profile.fullName());
-        return "assign-user-roles-api";
+        if (errorMessage != null) {
+            model.addAttribute("errorMessage", errorMessage);
+        }
+
+        List<RoleAssignmentContract.Role> assignableRoles = userProfileQueryService.assignableRoles(profileId);
+        model.addAttribute("assignableRoles", assignableRoles);
+        if (assignableRoles.isEmpty()) {
+            return "assign-user-roles-api-apps";
+        }
+
+        // appRoleId values are shared between the local catalogue and the data-api, so the local AppRole
+        // records can be used to resolve which app each assignable role belongs to (the data-api response
+        // only returns a flat list of roles with no app grouping information).
+        List<AppRoleDto> appRoles = appRoleService.getByIds(
+                assignableRoles.stream().map(role -> role.appRoleId().toString()).toList());
+
+        // The data-api flags roles the user already holds via Role.assigned(); these are pre-checked and
+        // locked (not resubmitted) rather than treated as new selections, since assign-app-roles is additive-only.
+        Set<String> assignedRoleIds = assignableRoles.stream()
+                .filter(RoleAssignmentContract.Role::assigned)
+                .map(role -> role.appRoleId().toString())
+                .collect(Collectors.toSet());
+        session.setAttribute(API_ROLE_ASSIGNMENT_ASSIGNED_ROLE_IDS_SESSION_KEY, assignedRoleIds);
+
+        Map<String, List<AppRoleDto>> rolesByAppId = appRoles.stream()
+                .collect(Collectors.groupingBy(role -> role.getApp().getId(), LinkedHashMap::new, Collectors.toList()));
+
+        List<AppDto> candidateApps = appRoles.stream()
+                .collect(Collectors.toMap(AppRoleDto::getApp, Function.identity(), (a, b) -> a, LinkedHashMap::new))
+                .keySet().stream()
+                .sorted(Comparator.comparingInt(AppDto::getOrdinal))
+                .toList();
+
+        List<String> previouslySelectedAppIds = getListFromHttpSession(session,
+                API_ROLE_ASSIGNMENT_SELECTED_APP_IDS_SESSION_KEY, String.class).orElse(null);
+        Set<String> appIdsWithAssignedRole = rolesByAppId.entrySet().stream()
+                .filter(entry -> entry.getValue().stream().anyMatch(role -> assignedRoleIds.contains(role.getId())))
+                .map(Map.Entry::getKey)
+                .collect(Collectors.toSet());
+        candidateApps.forEach(app -> app.setSelected(previouslySelectedAppIds != null
+                ? previouslySelectedAppIds.contains(app.getId())
+                : appIdsWithAssignedRole.contains(app.getId())));
+
+        session.setAttribute(API_ROLE_ASSIGNMENT_CANDIDATE_APPS_SESSION_KEY, candidateApps);
+        session.setAttribute(API_ROLE_ASSIGNMENT_ROLES_BY_APP_ID_SESSION_KEY, rolesByAppId);
+
+        model.addAttribute("apps", candidateApps);
+        model.addAttribute("groupedApps", appService.buildGroupedApps(candidateApps));
+        return "assign-user-roles-api-apps";
     }
 
     @PostMapping("/users/manage/{id}/assign-roles")
     @PreAuthorize("@accessControlService.hasCachedExternalRoleAssignmentPermission()")
-    public String saveApiRoleAssignments(@PathVariable String id,
-                                         @RequestParam(name = "appRoleIds", required = false) List<String> selectedRoles,
-                                         RedirectAttributes redirectAttributes) {
+    public String saveApiRoleAssignmentApps(@PathVariable String id,
+                                            @RequestParam(name = "apps", required = false) List<String> selectedAppIds,
+                                            HttpSession session) {
         requireApiRoleAssignment();
         UUID profileId = parseAssignmentId(id);
-        redirectAttributes.addAttribute("id", profileId);
+
+        List<AppDto> candidateApps = getListFromHttpSession(session,
+                API_ROLE_ASSIGNMENT_CANDIDATE_APPS_SESSION_KEY, AppDto.class).orElse(null);
+        if (candidateApps == null) {
+            return "redirect:/admin/users/manage/" + profileId + "/assign-roles";
+        }
+        Map<String, List<AppRoleDto>> rolesByAppId = getObjectFromHttpSession(session,
+                API_ROLE_ASSIGNMENT_ROLES_BY_APP_ID_SESSION_KEY, Map.class).map(this::castRolesByAppId).orElse(Map.of());
+
+        List<String> chosenAppIds = selectedAppIds != null ? selectedAppIds : List.of();
+        List<AppDto> selectedApps = candidateApps.stream()
+                .filter(app -> chosenAppIds.contains(app.getId()))
+                .sorted(Comparator.comparingInt(AppDto::getOrdinal))
+                .toList();
+        session.setAttribute(API_ROLE_ASSIGNMENT_SELECTED_APP_IDS_SESSION_KEY,
+                selectedApps.stream().map(AppDto::getId).toList());
+
+        // Preserve/reindex any role selections already made for apps that remain selected.
+        List<AppDto> previousApps = getListFromHttpSession(session, API_ROLE_ASSIGNMENT_APPS_SESSION_KEY, AppDto.class)
+                .orElse(List.of());
+        Map<Integer, List<String>> previousSelectedRoles = getApiSelectedRolesFromSession(session);
+
+        Map<Integer, List<AppRoleDto>> rolesByAppIndex = new LinkedHashMap<>();
+        Map<Integer, List<String>> reindexedSelectedRoles = new HashMap<>();
+        for (int i = 0; i < selectedApps.size(); i++) {
+            AppDto app = selectedApps.get(i);
+            rolesByAppIndex.put(i, rolesByAppId.getOrDefault(app.getId(), List.of()));
+            int previousIndex = previousApps.indexOf(app);
+            if (previousIndex >= 0 && previousSelectedRoles.containsKey(previousIndex)) {
+                reindexedSelectedRoles.put(i, previousSelectedRoles.get(previousIndex));
+            }
+        }
+
+        session.setAttribute(API_ROLE_ASSIGNMENT_APPS_SESSION_KEY, selectedApps);
+        session.setAttribute(API_ROLE_ASSIGNMENT_ROLES_BY_APP_SESSION_KEY, rolesByAppIndex);
+        session.setAttribute(API_ROLE_ASSIGNMENT_SELECTED_ROLES_SESSION_KEY, reindexedSelectedRoles);
+        session.removeAttribute(API_ROLE_ASSIGNMENT_SELECTABLE_APP_INDEXES_SESSION_KEY);
+
+        if (selectedApps.isEmpty()) {
+            return "redirect:/admin/users/manage/" + profileId + "/assign-roles/check-answer";
+        }
+        return "redirect:/admin/users/manage/" + profileId + "/assign-roles/roles?selectedAppIndex=0";
+    }
+
+    @GetMapping("/users/manage/{id}/assign-roles/roles")
+    @PreAuthorize("@accessControlService.hasCachedExternalRoleAssignmentPermission()")
+    public String editApiRoleAssignmentRoles(@PathVariable String id,
+                                             @RequestParam(defaultValue = "0") int selectedAppIndex,
+                                             Model model, HttpSession session) {
+        requireApiRoleAssignment();
+        UUID profileId = parseAssignmentId(id);
+        var profile = userProfileQueryService.getProfile(profileId);
+        if (!"EXTERNAL".equals(profile.userType().name())) {
+            throw new AccessDeniedException("This role assignment journey is for external profiles");
+        }
+
+        List<AppDto> apps = getListFromHttpSession(session, API_ROLE_ASSIGNMENT_APPS_SESSION_KEY, AppDto.class)
+                .orElse(null);
+        Map<Integer, List<AppRoleDto>> rolesByAppIndex = getObjectFromHttpSession(session,
+                API_ROLE_ASSIGNMENT_ROLES_BY_APP_SESSION_KEY, Map.class).map(this::castAppRolesByIndex).orElse(null);
+        if (apps == null || rolesByAppIndex == null || apps.isEmpty()) {
+            return "redirect:/admin/users/manage/" + profileId + "/assign-roles";
+        }
+
+        model.addAttribute("profile", profile);
+        model.addAttribute(ModelAttributes.PAGE_TITLE, "Edit access - " + profile.fullName());
+
+        @SuppressWarnings("unchecked")
+        Set<String> assignedRoleIds = (Set<String>) getObjectFromHttpSession(session,
+                API_ROLE_ASSIGNMENT_ASSIGNED_ROLE_IDS_SESSION_KEY, Set.class).orElseGet(Set::of);
+
+        Map<Integer, List<String>> selectedRolesByApp = getApiSelectedRolesFromSession(session);
+
+        int currentIndex = Math.max(selectedAppIndex, 0);
+        // Mirror the legacy per-app journey: skip straight past any app with no new (non-held) roles to
+        // choose from, and auto-select when there is exactly one addable role.
+        while (currentIndex < apps.size()) {
+            List<String> addableRoleIds = rolesByAppIndex.get(currentIndex).stream()
+                    .map(AppRoleDto::getId)
+                    .filter(roleId -> !assignedRoleIds.contains(roleId))
+                    .toList();
+            if (addableRoleIds.size() > 1) {
+                break;
+            }
+            if (addableRoleIds.size() == 1) {
+                selectedRolesByApp.put(currentIndex, addableRoleIds);
+            }
+            currentIndex++;
+        }
+        session.setAttribute(API_ROLE_ASSIGNMENT_SELECTED_ROLES_SESSION_KEY, selectedRolesByApp);
+
+        if (currentIndex >= apps.size()) {
+            return "redirect:/admin/users/manage/" + profileId + "/assign-roles/check-answer";
+        }
+
+        Set<Integer> selectableAppIndexes = getSetFromHttpSession(session,
+                API_ROLE_ASSIGNMENT_SELECTABLE_APP_INDEXES_SESSION_KEY, Integer.class).orElseGet(TreeSet::new);
+        selectableAppIndexes.add(currentIndex);
+        session.setAttribute(API_ROLE_ASSIGNMENT_SELECTABLE_APP_INDEXES_SESSION_KEY, selectableAppIndexes);
+
+        List<AppRoleDto> currentAppRoles = rolesByAppIndex.get(currentIndex);
+        List<String> currentSelectedIds = selectedRolesByApp.getOrDefault(currentIndex, List.of());
+        List<AppRoleViewModel> roleViewModels = currentAppRoles.stream()
+                .map(role -> {
+                    boolean alreadyAssigned = assignedRoleIds.contains(role.getId());
+                    return AppRoleViewModel.builder()
+                            .id(role.getId())
+                            .name(role.getName())
+                            .description(role.getDescription())
+                            .ordinal(role.getOrdinal())
+                            .appOrdinal(role.getApp().getOrdinal())
+                            .selected(alreadyAssigned || currentSelectedIds.contains(role.getId()))
+                            .changeNotAllowed(alreadyAssigned)
+                            .build();
+                })
+                .sorted()
+                .toList();
+
+        model.addAttribute("roles", roleViewModels);
+        model.addAttribute("currentApp", apps.get(currentIndex));
+        model.addAttribute("selectedAppIndex", currentIndex);
+        model.addAttribute("backUrl", getApiRoleAssignmentBackUrl(profileId, session, currentIndex));
+        return "assign-user-roles-api";
+    }
+
+    @PostMapping("/users/manage/{id}/assign-roles/roles")
+    @PreAuthorize("@accessControlService.hasCachedExternalRoleAssignmentPermission()")
+    public String saveApiRoleAssignmentRoles(@PathVariable String id,
+                                             @RequestParam(name = "appRoleIds", required = false) List<String> selectedRoles,
+                                             @RequestParam int selectedAppIndex,
+                                             HttpSession session,
+                                             RedirectAttributes redirectAttributes) {
+        requireApiRoleAssignment();
+        UUID profileId = parseAssignmentId(id);
+
+        List<AppDto> apps = getListFromHttpSession(session, API_ROLE_ASSIGNMENT_APPS_SESSION_KEY, AppDto.class)
+                .orElse(null);
+        if (apps == null || selectedAppIndex < 0 || selectedAppIndex >= apps.size()) {
+            return "redirect:/admin/users/manage/" + profileId + "/assign-roles";
+        }
+
         if (selectedRoles == null || selectedRoles.isEmpty()) {
             redirectAttributes.addFlashAttribute("errorMessage", "Select at least one role.");
-            return "redirect:/admin/users/manage/{id}/assign-roles";
+            return "redirect:/admin/users/manage/" + profileId + "/assign-roles/roles?selectedAppIndex=" + selectedAppIndex;
         }
-        List<UUID> roleIds = selectedRoles.stream().map(this::parseAssignmentId).distinct().toList();
+
+        Map<Integer, List<String>> selectedRolesByApp = getApiSelectedRolesFromSession(session);
+        selectedRolesByApp.put(selectedAppIndex, selectedRoles.stream().distinct().toList());
+        session.setAttribute(API_ROLE_ASSIGNMENT_SELECTED_ROLES_SESSION_KEY, selectedRolesByApp);
+
+        if (selectedAppIndex >= apps.size() - 1) {
+            return "redirect:/admin/users/manage/" + profileId + "/assign-roles/check-answer";
+        }
+        return "redirect:/admin/users/manage/" + profileId + "/assign-roles/roles?selectedAppIndex=" + (selectedAppIndex + 1);
+    }
+
+    @GetMapping("/users/manage/{id}/assign-roles/check-answer")
+    @PreAuthorize("@accessControlService.hasCachedExternalRoleAssignmentPermission()")
+    public String apiRoleAssignmentCheckAnswer(@PathVariable String id, Model model, HttpSession session) {
+        requireApiRoleAssignment();
+        UUID profileId = parseAssignmentId(id);
+        var profile = userProfileQueryService.getProfile(profileId);
+
+        List<AppDto> apps = getListFromHttpSession(session, API_ROLE_ASSIGNMENT_APPS_SESSION_KEY, AppDto.class)
+                .orElse(null);
+        Map<Integer, List<AppRoleDto>> rolesByAppIndex = getObjectFromHttpSession(session,
+                API_ROLE_ASSIGNMENT_ROLES_BY_APP_SESSION_KEY, Map.class).map(this::castAppRolesByIndex).orElse(null);
+        Map<Integer, List<String>> selectedRolesByApp = getObjectFromHttpSession(session,
+                API_ROLE_ASSIGNMENT_SELECTED_ROLES_SESSION_KEY, Map.class).map(this::castSelectedRolesByIndex).orElse(null);
+        if (apps == null || rolesByAppIndex == null || selectedRolesByApp == null) {
+            return "redirect:/admin/users/manage/" + profileId + "/assign-roles";
+        }
+
+        @SuppressWarnings("unchecked")
+        Set<String> assignedRoleIds = (Set<String>) getObjectFromHttpSession(session,
+                API_ROLE_ASSIGNMENT_ASSIGNED_ROLE_IDS_SESSION_KEY, Set.class).orElseGet(Set::of);
+
+        // Show both newly selected (addable) roles and any roles the user already holds for the selected
+        // apps, so the page always reflects the full set of roles that will be (re-)confirmed/granted.
+        Map<String, List<UserRole>> selectedAppRolesGrouped = new LinkedHashMap<>();
+        for (Map.Entry<Integer, List<AppRoleDto>> entry : rolesByAppIndex.entrySet()) {
+            int appIndex = entry.getKey();
+            List<String> selectedIds = selectedRolesByApp.getOrDefault(appIndex, List.of());
+            String changeUrl = "/admin/users/manage/" + profileId + "/assign-roles/roles?selectedAppIndex=" + appIndex;
+            for (AppRoleDto role : entry.getValue()) {
+                boolean alreadyAssigned = assignedRoleIds.contains(role.getId());
+                if (selectedIds.contains(role.getId()) || alreadyAssigned) {
+                    UserRole userRole = UserRole.builder()
+                            .appName(role.getApp().getName())
+                            .roleName(role.getName())
+                            .alreadyAssigned(alreadyAssigned)
+                            .url(changeUrl)
+                            .totalAppRoles(entry.getValue().size())
+                            .build();
+                    selectedAppRolesGrouped
+                            .computeIfAbsent(role.getApp().getName(), key -> new ArrayList<>())
+                            .add(userRole);
+                }
+            }
+        }
+
+        model.addAttribute("profile", profile);
+        model.addAttribute("selectedApps", apps.stream().map(AppDto::getName).toList());
+        model.addAttribute("appsChangeUrl", "/admin/users/manage/" + profileId + "/assign-roles");
+        model.addAttribute("selectedAppRolesGrouped", selectedAppRolesGrouped);
+        model.addAttribute("backUrl", getApiRoleAssignmentBackUrl(profileId, session, apps.size()));
+        model.addAttribute(ModelAttributes.PAGE_TITLE, "Check your answers - " + profile.fullName());
+        return "assign-user-roles-api-check-answer";
+    }
+
+    @PostMapping("/users/manage/{id}/assign-roles/check-answer")
+    @PreAuthorize("@accessControlService.hasCachedExternalRoleAssignmentPermission()")
+    public String apiRoleAssignmentCheckAnswerSubmit(@PathVariable String id, HttpSession session,
+                                                     RedirectAttributes redirectAttributes) {
+        requireApiRoleAssignment();
+        UUID profileId = parseAssignmentId(id);
+
+        Map<Integer, List<String>> selectedRolesByApp = getObjectFromHttpSession(session,
+                API_ROLE_ASSIGNMENT_SELECTED_ROLES_SESSION_KEY, Map.class).map(this::castSelectedRolesByIndex).orElse(null);
+        if (selectedRolesByApp == null) {
+            return "redirect:/admin/users/manage/" + profileId + "/assign-roles";
+        }
+
+        @SuppressWarnings("unchecked")
+        Set<String> assignedRoleIds = (Set<String>) getObjectFromHttpSession(session,
+                API_ROLE_ASSIGNMENT_ASSIGNED_ROLE_IDS_SESSION_KEY, Set.class).orElseGet(Set::of);
+        Map<Integer, List<AppRoleDto>> rolesByAppIndex = getObjectFromHttpSession(session,
+                API_ROLE_ASSIGNMENT_ROLES_BY_APP_SESSION_KEY, Map.class).map(this::castAppRolesByIndex).orElse(Map.of());
+
+        // Re-send every role already held for the selected apps alongside any newly selected ones, so
+        // confirming is always possible (and idempotent) even when nothing new was chosen -
+        // assign-app-roles is additive, so re-posting already-held roles is a safe no-op.
+        List<String> heldRoleIdsForSelectedApps = rolesByAppIndex.values().stream()
+                .flatMap(List::stream)
+                .map(AppRoleDto::getId)
+                .filter(assignedRoleIds::contains)
+                .distinct()
+                .toList();
+
+        List<UUID> roleIds = Stream.concat(selectedRolesByApp.values().stream().flatMap(List::stream),
+                        heldRoleIdsForSelectedApps.stream())
+                .distinct()
+                .map(this::parseAssignmentId)
+                .toList();
+        if (roleIds.isEmpty()) {
+            redirectAttributes.addFlashAttribute("errorMessage", "Select at least one role.");
+            return "redirect:/admin/users/manage/" + profileId + "/assign-roles";
+        }
+
         // Only the command API can authorize these IDs against the current actor and target.
         userProfileQueryService.assignRoles(profileId, roleIds);
+
+        session.removeAttribute(API_ROLE_ASSIGNMENT_CANDIDATE_APPS_SESSION_KEY);
+        session.removeAttribute(API_ROLE_ASSIGNMENT_ROLES_BY_APP_ID_SESSION_KEY);
+        session.removeAttribute(API_ROLE_ASSIGNMENT_SELECTED_APP_IDS_SESSION_KEY);
+        session.removeAttribute(API_ROLE_ASSIGNMENT_ASSIGNED_ROLE_IDS_SESSION_KEY);
+        session.removeAttribute(API_ROLE_ASSIGNMENT_APPS_SESSION_KEY);
+        session.removeAttribute(API_ROLE_ASSIGNMENT_ROLES_BY_APP_SESSION_KEY);
+        session.removeAttribute(API_ROLE_ASSIGNMENT_SELECTED_ROLES_SESSION_KEY);
+        session.removeAttribute(API_ROLE_ASSIGNMENT_SELECTABLE_APP_INDEXES_SESSION_KEY);
+
         redirectAttributes.addFlashAttribute("roleAssignmentSuccess", "Roles assigned successfully.");
-        return "redirect:/admin/users/manage/{id}";
+        return "redirect:/admin/users/manage/" + profileId;
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, List<AppRoleDto>> castRolesByAppId(Map<?, ?> raw) {
+        return (Map<String, List<AppRoleDto>>) raw;
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<Integer, List<AppRoleDto>> castAppRolesByIndex(Map<?, ?> raw) {
+        return (Map<Integer, List<AppRoleDto>>) raw;
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<Integer, List<String>> castSelectedRolesByIndex(Map<?, ?> raw) {
+        return (Map<Integer, List<String>>) raw;
+    }
+
+    private Map<Integer, List<String>> getApiSelectedRolesFromSession(HttpSession session) {
+        return getObjectFromHttpSession(session, API_ROLE_ASSIGNMENT_SELECTED_ROLES_SESSION_KEY, Map.class)
+                .map(this::castSelectedRolesByIndex)
+                .map(HashMap::new)
+                .orElseGet(HashMap::new);
+    }
+
+    private String getApiRoleAssignmentBackUrl(UUID profileId, HttpSession session, int currentIndex) {
+        Set<Integer> selectableAppIndexes = getSetFromHttpSession(session,
+                API_ROLE_ASSIGNMENT_SELECTABLE_APP_INDEXES_SESSION_KEY, Integer.class).orElseGet(TreeSet::new);
+        Optional<Integer> previousIndex = selectableAppIndexes.stream()
+                .filter(index -> index < currentIndex)
+                .max(Integer::compareTo);
+        return previousIndex
+                .map(index -> "/admin/users/manage/" + profileId + "/assign-roles/roles?selectedAppIndex=" + index)
+                .orElse("/admin/users/manage/" + profileId + "/assign-roles");
     }
 
     private void requireApiRoleAssignment() {

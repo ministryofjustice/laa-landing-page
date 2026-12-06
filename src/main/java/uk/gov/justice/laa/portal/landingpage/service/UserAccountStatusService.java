@@ -50,6 +50,7 @@ public class UserAccountStatusService {
     private final DisableTypeResolver disableTypeResolver;
     private final UserEnablementPolicy userEnablementPolicy;
     private final UserReactivationRequestService userReactivationRequestService;
+    private final UserActivationApiService userActivationApiService;
     private final NotificationService notificationService;
 
     public List<DisableUserReasonDto> getDisableUserReasons(UserTypeReasonDisable userTypeReasonDisable) {
@@ -114,13 +115,18 @@ public class UserAccountStatusService {
 
         if (userService.isInternal(disabledById)
                 || (disabledUserFirm != null && disabledByUserFirm != null && disabledByUserFirm.getId().equals(disabledUserFirm.getId()))) {
-            // Disable user in Entra via tech services.
-            TechServicesApiResponse<ChangeAccountEnabledResponse> changeAccountEnabledResponse
-                    = techServicesClient.disableUser(mapper.map(disabledUser, EntraUserDto.class), reason.getEntraDescription());
-            if (!changeAccountEnabledResponse.isSuccess()) {
-                throw new TechServicesClientException(changeAccountEnabledResponse.getError().getMessage(),
-                        changeAccountEnabledResponse.getError().getCode(),
-                        changeAccountEnabledResponse.getError().getErrors());
+            if (userActivationApiService.isEnabled()) {
+                // Data API performs the downstream Entra/tech-services deactivation itself.
+                userActivationApiService.deactivateUser(disabledUser.getEntraOid(), reason.getEntraDescription());
+            } else {
+                // Disable user in Entra via tech services.
+                TechServicesApiResponse<ChangeAccountEnabledResponse> changeAccountEnabledResponse
+                        = techServicesClient.disableUser(mapper.map(disabledUser, EntraUserDto.class), reason.getEntraDescription());
+                if (!changeAccountEnabledResponse.isSuccess()) {
+                    throw new TechServicesClientException(changeAccountEnabledResponse.getError().getMessage(),
+                            changeAccountEnabledResponse.getError().getCode(),
+                            changeAccountEnabledResponse.getError().getErrors());
+                }
             }
 
             // Determine and store the disable type from the actor's roles
@@ -257,13 +263,18 @@ public class UserAccountStatusService {
         }
 
         if (isUserEnablementAllowed) {
-            // Enable user in Entra via tech services.
-            TechServicesApiResponse<ChangeAccountEnabledResponse> changeAccountEnabledResponse
-                    = techServicesClient.enableUser(mapper.map(enabledUser, EntraUserDto.class));
-            if (!changeAccountEnabledResponse.isSuccess()) {
-                throw new TechServicesClientException(changeAccountEnabledResponse.getError().getMessage(),
-                        changeAccountEnabledResponse.getError().getCode(),
-                        changeAccountEnabledResponse.getError().getErrors());
+            if (userActivationApiService.isEnabled()) {
+                // Data API performs the downstream Entra/tech-services reactivation itself.
+                userActivationApiService.reactivateUser(enabledUser.getEntraOid(), comments);
+            } else {
+                // Enable user in Entra via tech services.
+                TechServicesApiResponse<ChangeAccountEnabledResponse> changeAccountEnabledResponse
+                        = techServicesClient.enableUser(mapper.map(enabledUser, EntraUserDto.class));
+                if (!changeAccountEnabledResponse.isSuccess()) {
+                    throw new TechServicesClientException(changeAccountEnabledResponse.getError().getMessage(),
+                            changeAccountEnabledResponse.getError().getCode(),
+                            changeAccountEnabledResponse.getError().getErrors());
+                }
             }
 
             // Perform enable
