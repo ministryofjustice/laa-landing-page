@@ -26,6 +26,7 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 class LiveUserDataApiClientProfileQueriesTest {
 
     private static final String PROFILES = "https://data-api.example/api/v1/queries/user-profiles";
+    private static final String USERS_QUERY = "https://data-api.example/api/v1/queries/users";
     private static final UUID BOB_ID = UUID.fromString("12345000-0000-0000-0000-000000000001");
     private static final UUID BILLING_ID = UUID.fromString("12345000-0000-0000-0000-000000000002");
     private MockRestServiceServer server;
@@ -42,7 +43,7 @@ class LiveUserDataApiClientProfileQueriesTest {
 
     @Test
     void listsOnlyTheProfilesReturnedByTheApiWithoutSendingAnActorFirmFilter() {
-        server.expect(requestTo(PROFILES + "?page_number=0&page_size=10&sort_by=fullName,asc"))
+        server.expect(requestTo(USERS_QUERY + "?page_number=0&page_size=10&sort_by=fullName,asc"))
                 .andExpect(method(HttpMethod.GET))
                 .andExpect(header("Authorization", "Bearer alice-delegated-token"))
                 .andRespond(withSuccess("""
@@ -61,8 +62,25 @@ class LiveUserDataApiClientProfileQueriesTest {
     }
 
     @Test
+    void toleratesProfilesWithoutAnAppRolesFlagFromTheUsersEndpoint() {
+        server.expect(requestTo(USERS_QUERY + "?page_number=0&page_size=10&sort_by=fullName,asc"))
+                .andRespond(withSuccess("""
+                    {"items":[{"userProfileId":"%s","userType":"EXTERNAL","fullName":"Bob",
+                    "email":"bob@example.test","firmName":"Legal Services",
+                    "profileStatus":"NO_ACCESS_ASSIGNED"}],
+                    "page":{"page_number":0,"page_size":10,"total_elements":1,"total_pages":1}}
+                    """.formatted(BOB_ID), MediaType.APPLICATION_JSON));
+
+        var query = new UserProfileQuery(0, 10, "fullName,asc", "", null, null, null, false, false);
+        var response = client.queryUserProfiles("alice-login-token", "alice-oid", "cid", query);
+
+        assertThat(response.items()).singleElement().satisfies(profile -> assertThat(profile.hasAppRoles()).isNull());
+        server.verify();
+    }
+
+    @Test
     void encodesUserSelectedFiltersAndKeepsThemSeparateFromActorIdentity() {
-        server.expect(requestTo(PROFILES + "?page_number=1&page_size=20&sort_by=email,desc"
+        server.expect(requestTo(USERS_QUERY + "?page_number=1&page_size=20&sort_by=email,desc"
                         + "&user=bob%2Btest%40example.test&user_type=EXTERNAL&firm_id=12345&firm_admin_filter=true"))
                 .andRespond(withSuccess("""
                     {"items":[],"page":{"page_number":1,"page_size":20,"total_elements":0,"total_pages":0}}

@@ -151,7 +151,7 @@ public class LiveUserDataApiClient implements UserDataApiClient {
         String token = oboTokenService.acquireOboToken(userAccessToken, userOid);
         var request = userDataApiRestClient.get().uri(builder -> {
             Map<String, String> filters = new HashMap<>();
-            builder.path("/api/v1/queries/user-profiles")
+            builder.path("/api/v1/queries/users")
                 .queryParam("page_number", query.pageNumber())
                 .queryParam("page_size", query.pageSize())
                 .queryParam("sort_by", query.sortBy());

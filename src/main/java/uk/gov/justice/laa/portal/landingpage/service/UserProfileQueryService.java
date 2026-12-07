@@ -110,14 +110,19 @@ public class UserProfileQueryService {
     }
 
     private UserSearchResultsDto toSearchResult(UserProfileQueryPage.Profile profile) {
-        if (profile == null || profile.userProfileId() == null || profile.userType() == null
-                || profile.fullName() == null || profile.email() == null || profile.profileStatus() == null) {
+        if (profile == null || profile.fullName() == null || profile.email() == null) {
             throw unavailable();
         }
+        // userProfileId and userType are legitimately null for accounts that have not yet had a
+        // profile activated (e.g. invited users awaiting sign-up), so they're carried through as
+        // null; profileStatus defaults to UNKNOWN since the table always renders a status tag.
+        UserType userType = profile.userType() == null ? null : UserType.valueOf(profile.userType().name());
+        UserProfileSilasStatus silasStatus = profile.profileStatus() == null ? UserProfileSilasStatus.UNKNOWN
+                : UserProfileSilasStatus.valueOf(profile.profileStatus().name());
         return new UserSearchResultsDto(profile.userProfileId(), Boolean.TRUE.equals(profile.activeProfile()),
-                UserType.valueOf(profile.userType().name()), null, null, UserProfileSilasStatus.valueOf(profile.profileStatus().name()),
+                userType, null, null, silasStatus,
                 Boolean.TRUE.equals(profile.multiFirmUser()), null, null,
-                profile.fullName(), profile.email(), null, profile.firmName(), null, false, profile.hasAppRoles());
+                profile.fullName(), profile.email(), null, profile.firmName(), null, false, Boolean.TRUE.equals(profile.hasAppRoles()));
     }
 
     private <T> T call(UserDataApiSession.ApiCall<T> query) {
