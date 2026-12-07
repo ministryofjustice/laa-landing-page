@@ -31,11 +31,14 @@ class TimeCheckTest {
     }
 
     @Test
-    void toleratesExpiryWithinSkew() {
+    void warnsWhenExpiredButWithinSkew() {
         Map<String, Object> claims = TestTokens.idClaims(CheckTestSupport.NOW);
         claims.put("exp", CheckTestSupport.NOW.minusSeconds(30).getEpochSecond());
 
-        assertThat(check.check(CheckTestSupport.idContext(claims)).status()).isEqualTo(Status.PASS);
+        CheckResult result = check.check(CheckTestSupport.idContext(claims));
+
+        assertThat(result.status()).isEqualTo(Status.WARN);
+        assertThat(result.detail()).startsWith("Expired 30 s ago").contains("Sign in again");
     }
 
     @Test

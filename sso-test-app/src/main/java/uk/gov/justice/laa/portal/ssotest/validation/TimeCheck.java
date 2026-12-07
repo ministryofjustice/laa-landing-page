@@ -31,6 +31,10 @@ public class TimeCheck implements TokenCheck {
         if (iat != null && now.plus(skew).isBefore(iat)) {
             return new CheckResult(NAME, Status.FAIL, "Issued in the future. iat is " + Duration.between(now, iat).toSeconds() + " s ahead");
         }
+        if (exp.isBefore(now)) {
+            return new CheckResult(NAME, Status.WARN, "Expired " + minutes(Duration.between(exp, now)) + " ago, accepted only because of the "
+                    + skew.toSeconds() + " s clock skew allowance. Sign in again for a fresh token");
+        }
         String detail = "Valid for another " + minutes(Duration.between(now, exp)) + ". Allowed clock skew " + skew.toSeconds() + " s";
         return new CheckResult(NAME, Status.PASS, detail);
     }
