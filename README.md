@@ -276,7 +276,10 @@ The [active scan workflow](.github/workflows/zap-active-playwright.yml) scans th
 `main` source for DEV at 08:00 UTC on weekdays and the latest GitHub release tag for PRD
 at approximately 03:00 Europe/London on weekdays. The PRD schedule adjusts between 02:00
 and 03:00 UTC for daylight saving time (with a brief offset around clock-change dates).
-Manual dispatch can select DEV or PRD.
+Manual dispatch can select DEV, PRD, or `branch`. For a branch scan, choose the
+branch in the workflow's **Use workflow from** selector and select `branch` as the
+target. The application is checked out at the exact commit used for the workflow.
+Run branch scans only for trusted branches: their code runs in a secret-bearing job.
 Pull requests do not run this secret-bearing workflow. The workflow checks out the app source
 separately from the scan tooling and boots it with the Playwright profile
 against a Postgres service container, signs in via
@@ -289,9 +292,9 @@ and submits forms, and the app is only used for the scan.
   counts only, never values; paths omit query strings and show numeric/UUID IDs as `{id}`. The
   pattern counts are Sites Tree nodes, not the AJAX spider's crawl-state count.
 - Findings are advisory. Set the repository variable `ZAP_ACTIVE_ENFORCE=true` to fail on High alerts.
-- When a JSON report is available, the workflow posts alert-instance and alert-type counts plus a
+- For scheduled runs only, when a JSON report is available, the workflow posts alert-instance and alert-type counts plus a
   link to the run using `ZAP_SLACK_WEBHOOK_URL`, which is configured as the webhook for
-  `laa-landing-page-vulns`.
+  `laa-landing-page-vulns`. Manual scans do not post to Slack.
 - The session cookie (`SESSION`, from Spring Session JDBC) is not `Secure` for this run only (`SERVER_SERVLET_SESSION_COOKIE_SECURE=false`),
   because the scan uses plain HTTP. `/logout`, `/login`, `/oauth2/**`, `/playwright/**` and `/actuator/**` are excluded.
 - These are scans of locally built application source, not the live deployed environments or
@@ -339,6 +342,7 @@ and submits forms, and the app is only used for the scan.
 | ENABLE_DISTRIBUTED_DB_LOCKING                 | Enable or distributed DB row locking (true/false). Setting the flag to false will let all the nodes run the process. True will let only one node to run the process  |
 | FIRM_CACHE_CLEAR_SCHEDULE                     | The cron value to define how often the firms cache should be cleared.                                                                                                |
 | APPS_CACHE_CLEAR_SCHEDULE                     | The cron value to define how often the apps cache should be cleared.                                                                                                 |
+| FEATURE_FLAG_UNAUTHENTICATED_LANDING_PAGE_ENABLED | Set to `true` to show the unauthenticated start page. Defaults to `false`, preserving the existing Azure sign-in flow. |
 | FEATURE_FLAG_USER_DELETE_DATA_API             | Routes Manage User and User Audit deletion through laa-data-user-api when true; the legacy path remains active when false. Also enable USER_DATA_API_CALLS_ENABLED. |
 | USER_DATA_API_CALLS_ENABLED                   | Enables outbound calls to laa-data-user-api; required when FEATURE_FLAG_USER_DELETE_DATA_API is true.                                                               |
 | POLLING_ENABLED                               | true/false. Setting the flag to true will sync the internal users. Enable ENABLE_DISTRIBUTED_DB_LOCKING to avoid duplicate run by nodes.                             |

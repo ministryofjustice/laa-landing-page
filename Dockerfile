@@ -1,13 +1,13 @@
-FROM amazoncorretto:25-alpine@sha256:1124f698f69d2185828dbd1a1ebeb9aee21884ac64bed7af3deeafd20b21a9dc
+FROM ghcr.io/ministryofjustice/laa-base-container-images/java:25-corretto-alpine
 
-# CVE-2024-58251
+USER root
+
+# CVE-2024-58251 & Create a group and user to run the application
 RUN apk update && \
     apk add --no-cache --upgrade openssl busybox zlib && \
-    rm -rf /var/cache/apk/*
-
-# Create a group and user to run the application
-RUN addgroup --gid 10000 appgroup && \
-    adduser --uid 10000 --ingroup appgroup --disabled-password --gecos "" appuser
+    rm -rf /var/cache/apk/* && \
+    addgroup --gid 10000 landingpage && \
+    adduser --uid 10000 --ingroup landingpage --disabled-password --gecos "" landingpage
 
 # Define a volume to safely store temporary files across restarts
 VOLUME /tmp
@@ -17,8 +17,8 @@ WORKDIR /app
 COPY build/libs/laa-landing-page.jar /app/application.jar
 
 # Set the user to run the application
-RUN chown -R appuser:appgroup /app
-USER 10000
+RUN chown -R landingpage:landingpage /app
+USER 10000:10000
 
 # Expose the application port
 EXPOSE 8080
