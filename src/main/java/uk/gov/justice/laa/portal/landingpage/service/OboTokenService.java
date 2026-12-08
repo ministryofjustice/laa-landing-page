@@ -109,8 +109,7 @@ public class OboTokenService implements EnvironmentAware {
      */
     public String acquireOboToken(String userAccessToken, String userOid) {
         if (devTokenEnabled) {
-            return "oid__b1c60c5e-3b25-4e1e-b15d-0925b8acb91b_scope__user_data.admin";
-            //return devToken(userOid);
+            return devToken(userOid);
         }
         Cache cache = cacheManager.getCache(CachingConfig.USER_DATA_API_OBO_TOKENS_CACHE);
         String assertionFingerprint = assertionFingerprint(userAccessToken);
