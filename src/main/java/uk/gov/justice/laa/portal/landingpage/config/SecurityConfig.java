@@ -219,6 +219,7 @@ public class SecurityConfig {
                                 + " img-src 'self' data: https://www.googletagmanager.com;"
                                 + " connect-src 'self' https://*.google-analytics.com;"
                                 + " font-src 'self';"
+                                + " form-action 'self';"
                                 + " object-src 'none';"
                                 + " frame-src 'none';"
                                 + " frame-ancestors 'none';"))
