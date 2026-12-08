@@ -5,15 +5,16 @@ on:
     - cron: '0 8 * * 1-5'
     - cron: '0 3 * 1-3,11-12 1-5'
     - cron: '0 2 * 4-10 1-5'
-  #checkov:skip=CKV_GHA_7:Dispatch input only selects the trusted DEV or PROD source ref.
+  #checkov:skip=CKV_GHA_7:Dispatch selects DEV, PROD, or the chosen repository branch.
   workflow_dispatch:
     inputs:
       target:
-        description: Environment source to scan
+        description: Source to scan (branch uses the selected workflow branch)
         type: choice
         options:
           - dev
           - prod
+          - branch
         default: dev
         required: true
 
@@ -54,6 +55,7 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           SCHEDULE: ${{ github.event.schedule }}
           MANUAL_TARGET: ${{ inputs.target }}
+          REF_TYPE: ${{ github.ref_type }}
         run: |
           if [ "$EVENT_NAME" = "schedule" ] && [ "$SCHEDULE" = "0 8 * * 1-5" ]; then
             target=DEV
@@ -75,6 +77,13 @@ jobs:
               echo "::error::Could not resolve the latest GitHub release tag."
               exit 1
             fi
+          elif [ "$EVENT_NAME" = "workflow_dispatch" ] && [ "$MANUAL_TARGET" = "branch" ]; then
+            if [ "$REF_TYPE" != "branch" ] || [ -z "$GITHUB_SHA" ]; then
+              echo "::error::Branch scans require a selected branch and commit."
+              exit 1
+            fi
+            target=BRANCH
+            app_ref=$GITHUB_SHA
           else
             echo "::error::Unsupported scan target."
             exit 1
@@ -209,7 +218,7 @@ jobs:
 
       - name: Prepare Slack summary
         id: slack_summary
-        if: ${{ always() && hashFiles('build/zap/zap-active-report.json') != '' }}
+        if: ${{ always() && github.event_name == 'schedule' && hashFiles('build/zap/zap-active-report.json') != '' }}
         run: |
           report=build/zap/zap-active-report.json
           for entry in "3:HIGH" "2:MEDIUM" "1:LOW" "0:INFO"; do
@@ -226,7 +235,7 @@ jobs:
           echo "report_available=true" >> "$GITHUB_OUTPUT"
 
       - name: Post active scan summary to Slack
-        if: ${{ always() && steps.slack_summary.outputs.report_available == 'true' }}
+        if: ${{ always() && github.event_name == 'schedule' && steps.slack_summary.outputs.report_available == 'true' }}
         uses: slackapi/slack-github-action@dcb1066f776dd043e64d0e8ba94ca15cc7e1875d # v4.0.0
         with:
           webhook: ${{ secrets.ZAP_SLACK_WEBHOOK_URL }}
