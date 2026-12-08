@@ -975,6 +975,7 @@ class UserControllerTest {
         var redirect = new RedirectAttributesModelMap();
         MockHttpSession testSession = new MockHttpSession();
         var app = AppDto.builder().id(UUID.randomUUID().toString()).name("Billing").ordinal(0).build();
+        testSession.setAttribute("apiRoleAssignmentProfileId", id);
         testSession.setAttribute("apiRoleAssignmentApps", List.of(app));
 
         assertThat(userController.saveApiRoleAssignmentRoles(PROFILE_ID, List.of(role.toString()), 0, testSession, redirect))
@@ -991,6 +992,7 @@ class UserControllerTest {
         UUID role = UUID.randomUUID();
         var redirect = new RedirectAttributesModelMap();
         MockHttpSession testSession = new MockHttpSession();
+        testSession.setAttribute("apiRoleAssignmentProfileId", id);
         testSession.setAttribute("apiRoleAssignmentSelectedRoles", Map.of(0, List.of(role.toString())));
 
         assertThat(userController.apiRoleAssignmentCheckAnswerSubmit(PROFILE_ID, testSession, redirect))
@@ -998,6 +1000,24 @@ class UserControllerTest {
         assertThat(redirect.getFlashAttributes()).containsKey("roleAssignmentSuccess");
         verify(userProfileQueryService).assignRoles(id, List.of(role));
         verify(userProfileQueryService, never()).assignableRoles(any());
+    }
+
+    @Test
+    void checkAnswerSubmitRejectsSessionBelongingToDifferentProfile() {
+        ReflectionTestUtils.setField(userController, "manageUsersDataApiEnabled", true);
+        ReflectionTestUtils.setField(userController, "assignRolesDataApiEnabled", true);
+        UUID id = UUID.fromString(PROFILE_ID);
+        UUID role = UUID.randomUUID();
+        var redirect = new RedirectAttributesModelMap();
+        MockHttpSession testSession = new MockHttpSession();
+        // Wizard state belongs to a different profile than the one in the URL - e.g. a second tab or a
+        // hand-edited URL - so it must not be applied to this profile.
+        testSession.setAttribute("apiRoleAssignmentProfileId", UUID.randomUUID());
+        testSession.setAttribute("apiRoleAssignmentSelectedRoles", Map.of(0, List.of(role.toString())));
+
+        assertThat(userController.apiRoleAssignmentCheckAnswerSubmit(PROFILE_ID, testSession, redirect))
+                .isEqualTo("redirect:/admin/users/manage/" + id + "/assign-roles");
+        verify(userProfileQueryService, never()).assignRoles(any(), any());
     }
 
     @Test
