@@ -231,7 +231,7 @@ class CreateUserDataApiJourneyMvcTest {
         when(createUserApiService.createUser(any(), any(), anyBoolean()))
                 .thenThrow(new ClientAuthorizationRequiredException("azure"));
 
-        mockMvc.perform(submitCheckAnswers()).andExpect(redirectedUrl("/oauth2/authorization/azure"));
+        mockMvc.perform(submitCheckAnswers()).andExpect(redirectedUrl("/reauthenticate/azure"));
     }
 
     @Test

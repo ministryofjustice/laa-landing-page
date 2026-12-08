@@ -22,10 +22,13 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RestController;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -78,6 +81,11 @@ class SecurityConfigTest {
         @GetMapping("/help")
         public String help() {
             return "help";
+        }
+
+        @GetMapping("/reauthenticate/{id}")
+        public String reauthenticate(@PathVariable String id) {
+            return "sign-in-" + id;
         }
     }
 
@@ -158,6 +166,17 @@ class SecurityConfigTest {
         mockMvc.perform(get("/help"))
                 .andExpect(status().isOk())
                 .andExpect(content().string("help"));
+    }
+
+    @Test
+    void protectedFormRequestsLeadToPublicSignInPage() throws Exception {
+        mockMvc.perform(get("/secure"))
+                .andExpect(redirectedUrl("/reauthenticate/azure"));
+        mockMvc.perform(post("/secure").with(csrf()))
+                .andExpect(redirectedUrl("/reauthenticate/azure"));
+        mockMvc.perform(get("/reauthenticate/azure"))
+                .andExpect(status().isOk())
+                .andExpect(content().string("sign-in-azure"));
     }
 
     /*

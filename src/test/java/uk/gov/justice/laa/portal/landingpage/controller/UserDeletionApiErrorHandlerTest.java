@@ -25,6 +25,15 @@ class UserDeletionApiErrorHandlerTest {
     }
 
     @Test
+    void handle_whenAuthenticationIsRequiredShowsSignInPage() {
+        String view = UserDeletionApiErrorHandler.handle(
+                new UserDataApiClientException("expired", 401),
+                "delete-user-check-answer", new ExtendedModelMap(), new MockHttpServletResponse());
+
+        assertThat(view).isEqualTo("redirect:/reauthenticate/azure");
+    }
+
+    @Test
     void handle_whenUnauthorizedRedirectsToNotAuthorisedPage() {
         String view = UserDeletionApiErrorHandler.handle(
                 new UserDataApiClientException("forbidden", 403),
