@@ -21,6 +21,7 @@ import uk.gov.justice.laa.portal.landingpage.entity.Office;
 import uk.gov.justice.laa.portal.landingpage.entity.UserProfile;
 import uk.gov.justice.laa.portal.landingpage.entity.UserType;
 
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -364,6 +365,39 @@ public class ClaimEnrichmentControllerIntegrationTest extends RoleBasedAccessInt
         ClaimEnrichmentResponse.ResponseAction action = response.getData().getActions().getFirst();
         Map<String, Object> claims = action.getClaims();
         assertThat(claims).doesNotContainKey("CCCD_AGFS_ACCOUNTS");
+    }
+
+    @Test
+    void testUserLoginTimestampIsUpdatedAfterClaimEnrichment() throws Exception {
+        // Setup user and firm.
+        Firm usersFirm = buildAndPersistFirmAndOffice("Legal Services Provider Firm", "firmcode1", FirmType.LEGAL_SERVICES_PROVIDER, "Users Firm Office", "UsersFirmOfficeCode");
+        buildAndPersistFirmAndOffice("Legal Services Provider Firm-ADVOCATE", "firmcode2", FirmType.ADVOCATE, "Advocate office", "AdvocateOfficeCode");
+        UserProfile userProfile = buildAndPersistUserAndProfile(usersFirm, UserType.EXTERNAL);
+        EntraUser loggedInUser = userProfile.getEntraUser();
+        userProfile.setAppRoles(Set.of(crownDefenseRole));
+        userProfileRepository.saveAndFlush(userProfile);
+
+        // Set Last login timestamp to yesterday.
+        LocalDateTime timestampBeforeRequest = LocalDateTime.now().minusDays(1).withNano(0);
+        loggedInUser.setLastLoggedInToSilas(timestampBeforeRequest);
+        entraUserRepository.saveAndFlush(loggedInUser);
+
+        // Build request.
+        final ClaimEnrichmentRequest request = buildClaimEnrichmentRequest(loggedInUser, crownDefenseRole.getApp());
+
+        // Send claim enrichment request.
+        mockMvc.perform(post("/api/v1/claims/enrich")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsString(request))
+                        .with(csrf())
+                        .with(userOauth2Login(loggedInUser)))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        loggedInUser = entraUserRepository.findById(loggedInUser.getId()).orElseThrow();
+
+        assertThat(loggedInUser.getLastLoggedInToSilas()).isNotEqualTo(timestampBeforeRequest);
+
     }
 
     @AfterEach
