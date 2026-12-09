@@ -110,6 +110,13 @@ jobs:
 
       - name: Generate deployment files
         run: |
+          # The ingress class and source ranges are the only network controls, so never render them empty
+          # (an empty class falls back to the cluster default, which may be public).
+          if [ -z "$SSO_TEST_HOST" ]; then echo "::error::SSO_TEST_HOST must be set for this environment"; exit 1; fi
+          if [ -z "$SSO_TEST_INGRESS_CLASS_NAME" ]; then echo "::error::SSO_TEST_INGRESS_CLASS_NAME must be set for this environment"; exit 1; fi
+          if [ "$SSO_TEST_PATH" != "/" ] && [ -z "$SSO_TEST_ALLOWED_SOURCE_RANGES" ]; then
+            echo "::error::SSO_TEST_ALLOWED_SOURCE_RANGES must be set when SSO_TEST_PATH is not /"; exit 1
+          fi
           mkdir -p "$RENDER_DIR"
           VARS='$REGISTRY $REPOSITORY $IMAGE_TAG $NAMESPACE $ENV_NAME $LOG_LEVEL $ALLOWED_OIDS $AZURE_CLIENT_SCOPES $CONTEXT_PATH $SSO_TEST_HOST $SSO_TEST_PATH $SSO_TEST_INGRESS_CLASS_NAME $SSO_TEST_ALLOWED_SOURCE_RANGES'
           for manifest in deployment serviceaccount service; do

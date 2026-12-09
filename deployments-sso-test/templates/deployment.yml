@@ -29,7 +29,7 @@ spec:
       containers:
         - name: sso-test-app
           image: ${REGISTRY}/${REPOSITORY}:${IMAGE_TAG}
-          imagePullPolicy: IfNotPresent
+          imagePullPolicy: Always
           securityContext:
             runAsUser: 10000
             runAsNonRoot: true
