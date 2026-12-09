@@ -72,7 +72,6 @@ configurations {
 }
 
 // Fix vulns - remove when upgrades resolve these
-ext['netty.version'] = '4.2.18.Final'
 ext['logback.version'] = '1.6.5'
 
 dependencyManagement {
@@ -99,6 +98,7 @@ dependencyManagement {
         }
         // Snyk: ASM advisories fixed in 9.11.
         dependency 'org.ow2.asm:asm:9.11.1'
+        dependency 'io.github.classgraph:classgraph:4.8.201'
         // CVE-2026-59171: override the version used by the Notify client.
         dependency 'org.json:json:20260719'
         dependencySet(group: 'net.minidev', version: '2.6.1') {
