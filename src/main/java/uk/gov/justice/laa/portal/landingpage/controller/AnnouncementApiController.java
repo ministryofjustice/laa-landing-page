@@ -24,10 +24,10 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
-import uk.gov.justice.laa.portal.landingpage.dto.AnnouncementActionResponse;
 import uk.gov.justice.laa.portal.landingpage.dto.AnnouncementBadRequestResponse;
 import uk.gov.justice.laa.portal.landingpage.dto.AnnouncementCreatedResponse;
 import uk.gov.justice.laa.portal.landingpage.dto.AnnouncementNotFoundResponse;
+import uk.gov.justice.laa.portal.landingpage.dto.AnnouncementPatchDeleteResponse;
 import uk.gov.justice.laa.portal.landingpage.dto.AnnouncementPatchRequest;
 import uk.gov.justice.laa.portal.landingpage.dto.AnnouncementRequest;
 import uk.gov.justice.laa.portal.landingpage.dto.AnnouncementResponse;
@@ -80,8 +80,8 @@ public class AnnouncementApiController {
     @Transactional
     @PatchMapping("/{id}")
     @PreAuthorize(MANAGE_ANNOUNCEMENTS)
-    public AnnouncementActionResponse updateAnnouncement(@PathVariable UUID id,
-                                                         @RequestBody AnnouncementPatchRequest patch) {
+    public AnnouncementPatchDeleteResponse updateAnnouncement(@PathVariable UUID id,
+                                                              @RequestBody AnnouncementPatchRequest patch) {
         if (!patch.hasFields()) {
             throw badRequest();
         }
@@ -103,15 +103,15 @@ public class AnnouncementApiController {
         }
 
         announcementService.save(announcement);
-        return new AnnouncementActionResponse(true, "Announcement updated successfully.");
+        return new AnnouncementPatchDeleteResponse(true, "Announcement updated successfully.");
     }
 
     @Transactional
     @DeleteMapping("/{id}")
     @PreAuthorize(MANAGE_ANNOUNCEMENTS)
-    public AnnouncementActionResponse deleteAnnouncement(@PathVariable UUID id) {
+    public AnnouncementPatchDeleteResponse deleteAnnouncement(@PathVariable UUID id) {
         announcementService.delete(id);
-        return new AnnouncementActionResponse(true, "Announcement deleted successfully.");
+        return new AnnouncementPatchDeleteResponse(true, "Announcement deleted successfully.");
     }
 
     @RequestMapping(value = {"", "/"}, method = {RequestMethod.PATCH, RequestMethod.DELETE})
