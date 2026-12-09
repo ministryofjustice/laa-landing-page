@@ -12,6 +12,11 @@ ignore:
         reason: "No upstream fix available for jaxb-core 4.0.9; review by 2027-01-18"
         expires: 2027-01-18T00:00:00.000Z
 
+  SNYK-JAVA-IOJSONWEBTOKEN-23387390:
+    - '*':
+        reason: "No upstream fix available for jjwt-impl 0.13.0; review exposure and fixes by 2027-02-09"
+        expires: 2027-02-09T00:00:00.000Z
+
   SNYK-JAVA-COMGOOGLEGUAVA-20825054:
     - '*':
         reason: "Guava repackaged inside graphql-java; no fixed release (25.0-26.1 all embed 32.1.2)"
