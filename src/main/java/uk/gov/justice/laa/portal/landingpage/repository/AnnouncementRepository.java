@@ -10,6 +10,7 @@ import uk.gov.justice.laa.portal.landingpage.entity.AnnouncementLevel;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 @Repository
@@ -29,4 +30,24 @@ public interface AnnouncementRepository extends JpaRepository<Announcement, UUID
                                                @Param("critical") AnnouncementLevel critical,
                                                @Param("warning") AnnouncementLevel warning,
                                                Pageable pageable);
+
+    @Query("""
+            SELECT a FROM Announcement a
+            WHERE a.expiresAt IS NULL OR a.expiresAt > :now
+            ORDER BY CASE a.level
+                WHEN :critical THEN 0
+                WHEN :warning THEN 1
+                ELSE 2
+            END, a.startsAt DESC, a.updatedAt DESC, a.id DESC
+            """)
+    List<Announcement> findActiveAndQueuedAnnouncements(@Param("now") LocalDateTime now,
+                                                        @Param("critical") AnnouncementLevel critical,
+                                                        @Param("warning") AnnouncementLevel warning);
+
+    @Query("""
+            SELECT a FROM Announcement a
+            WHERE a.id = :id
+              AND (a.expiresAt IS NULL OR a.expiresAt > :now)
+            """)
+    Optional<Announcement> findActiveOrQueuedAnnouncementById(@Param("id") UUID id, @Param("now") LocalDateTime now);
 }

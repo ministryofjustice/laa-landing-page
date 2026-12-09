@@ -176,6 +176,36 @@ Once the application is running steadily, you can access the UI by navigating to
 http://localhost:8080
 ```
 
+### Announcements API
+
+`GET /laa/announcements` and `GET /laa/announcements/{id}` require a signed-in browser session, but not the announcement-management permission. They return active and queued announcements, including those with a future start time. Announcements are excluded once their expiry time is reached; an expired or unknown ID returns 404. The list is ordered by severity, then most recent start time. The public start page continues to display only active announcements without signing in.
+
+`POST /laa/announcements`, `PATCH /laa/announcements/{id}` and `DELETE /laa/announcements/{id}` use the existing browser session authentication and require `MANAGE_SILAS_ANNOUNCEMENTS` and a valid CSRF token. The browser management page uses the same permission. Bearer-token authentication for these API routes is not currently implemented.
+
+On success, POST returns HTTP 201, a `Location` header for the created announcement, and a JSON body such as:
+
+```json
+{
+  "success": true,
+  "message": "Announcement created successfully.",
+  "id": "12345678-1234-1234-1234-123456789012"
+}
+```
+
+On success, PATCH returns HTTP 200 with `{"success": true, "message": "Announcement updated successfully."}`. DELETE returns HTTP 200 with `{"success": true, "message": "Announcement deleted successfully."}`.
+
+Creation validation failures return HTTP 400 with `success: false`, `code: "BAD_REQUEST"`, `message: "Validation failed"` and an `errors` array. Unexpected creation failures return HTTP 500 with `success: false`, `code: "INTERNAL_SERVER_ERROR"` and `message: "Failed to create announcement"`.
+
+For GET by ID, PATCH and DELETE, a missing announcement returns HTTP 404 with `{"success": false, "code": "NOT_FOUND", "message": "Announcement not found"}`. Unexpected failures return HTTP 500 with `success: false`, `code: "INTERNAL_SERVER_ERROR"` and an action-specific message: `Error retrieving announcement`, `Error updating announcement`, or `Error deleting announcement`.
+
+PATCH and DELETE without an ID return HTTP 400 with `{"success": false, "code": "BAD_REQUEST", "message": "Announcement ID is required"}`; an invalid UUID also returns HTTP 400. An empty PATCH object returns HTTP 400 with `success: false`, `code: "BAD_REQUEST"`, `message: "Validation failed"` and `errors: ["At least one field must be provided for update"]`. Invalid PATCH fields and invalid date ranges use the same validation-error shape.
+
+The management page uses separate fields for the announcement title, message, level, start and expiry. A blank start defaults to the start of today and a blank expiry means no expiry. API POST and PATCH accept JSON with `starts_at` and `expires_at`; PATCH updates only supplied fields, and `"expires_at": null` clears the expiry. The server generates `id` and `created_at`.
+
+The API, management page and public start page use `AnnouncementService` for announcement operations. It applies the shared date rules while preserving the different listing filters for each page.
+
+For POST and PATCH, `level` accepts `INFO`, `WARNING` or `CRITICAL` in any letter case. `starts_at` and `expires_at` accept local ISO date-times such as `2027-01-16T04:00:00` or timestamps with an offset such as `2027-01-16T04:00:00Z`. Offset timestamps are converted to the application server's local timezone before storage. GET responses use lowercase levels and UTC timestamps named `created_at`, `starts_at` and `expires_at`; the management page shows local times. Because stored dates have no timezone, conversion during a daylight-saving clock change can be ambiguous.
+
 ### Snyk & Trivy Integration
 
 If a pipeline is picking up a vulnerability that you wish to add to the ignore list, then make sure to add it to either `.trivyignore` or `.snyk` rather than resolving in the UI.

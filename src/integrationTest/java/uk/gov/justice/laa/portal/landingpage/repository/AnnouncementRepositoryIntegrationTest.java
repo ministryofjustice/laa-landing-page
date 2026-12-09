@@ -27,8 +27,8 @@ class AnnouncementRepositoryIntegrationTest extends BaseRepositoryTest {
         Announcement criticalOlder = save("Critical older", AnnouncementLevel.CRITICAL, now.minusHours(1), null);
         Announcement warning = save("Warning", AnnouncementLevel.WARNING, now.minusHours(2), null);
         Announcement info = save("Info", AnnouncementLevel.INFO, now.minusHours(3), null);
-        save("Future", AnnouncementLevel.CRITICAL, now.plusMinutes(1), null);
-        save("Expired", AnnouncementLevel.CRITICAL, now.minusHours(1), now);
+        Announcement future = save("Future", AnnouncementLevel.CRITICAL, now.plusMinutes(1), null);
+        Announcement expired = save("Expired", AnnouncementLevel.CRITICAL, now.minusHours(1), now);
 
         List<Announcement> active = repository.findActiveAnnouncements(
                 now, AnnouncementLevel.CRITICAL, AnnouncementLevel.WARNING, PageRequest.of(0, 10));
@@ -48,6 +48,17 @@ class AnnouncementRepositoryIntegrationTest extends BaseRepositoryTest {
         assertThat(secondPage)
                 .extracting(Announcement::getId)
                 .containsExactly(info.getId());
+
+        List<Announcement> activeAndQueued = repository.findActiveAndQueuedAnnouncements(
+                now, AnnouncementLevel.CRITICAL, AnnouncementLevel.WARNING);
+        assertThat(activeAndQueued)
+                .extracting(Announcement::getId)
+                .containsExactly(future.getId(), criticalNewest.getId(), criticalOlder.getId(), warning.getId(), info.getId());
+
+        assertThat(repository.findActiveOrQueuedAnnouncementById(criticalNewest.getId(), now)).isPresent();
+        assertThat(repository.findActiveOrQueuedAnnouncementById(criticalOlder.getId(), now)).isPresent();
+        assertThat(repository.findActiveOrQueuedAnnouncementById(future.getId(), now)).isPresent();
+        assertThat(repository.findActiveOrQueuedAnnouncementById(expired.getId(), now)).isEmpty();
     }
 
     private Announcement save(String title, AnnouncementLevel level, LocalDateTime startsAt, LocalDateTime expiresAt) {

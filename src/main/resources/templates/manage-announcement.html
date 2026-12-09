@@ -10,15 +10,6 @@
 
 <body>
     <main class="govuk-main-wrapper" id="main-content">
-        <div th:if="${jsonError}" class="govuk-error-summary" role="alert"
-             aria-labelledby="error-summary-title" data-module="govuk-error-summary">
-            <h2 class="govuk-error-summary__title" id="error-summary-title">There is a problem</h2>
-            <div class="govuk-error-summary__body">
-                <ul class="govuk-list govuk-error-summary__list">
-                    <li><a href="#announcementJson" th:text="${jsonError}"></a></li>
-                </ul>
-            </div>
-        </div>
         <div th:if="${successMessage}" class="govuk-notification-banner govuk-notification-banner--success"
              role="alert" aria-labelledby="success-title" data-module="govuk-notification-banner">
             <div class="govuk-notification-banner__header">
@@ -30,35 +21,75 @@
         </div>
         <h1 class="govuk-heading-xl">Manage announcements</h1>
         <a th:unless="${showForm}" class="govuk-button" data-module="govuk-button"
-           th:href="@{/admin/manage-announcements(page=${page}, create=true)} + '#announcementJson'">Create Announcement</a>
-        <div th:if="${showForm}">
+           th:href="@{/admin/manage-announcements(page=${page}, create=true)} + '#title'">Create Announcement</a>
+        <div th:if="${showForm}" th:object="${announcementForm}">
+        <div th:if="${#fields.hasErrors('*')}" class="govuk-error-summary" role="alert"
+             aria-labelledby="error-summary-title" data-module="govuk-error-summary">
+            <h2 class="govuk-error-summary__title" id="error-summary-title">There is a problem</h2>
+            <div class="govuk-error-summary__body">
+                <ul class="govuk-list govuk-error-summary__list">
+                    <li th:each="error : ${#fields.detailedErrors()}">
+                        <a th:href="'#' + ${error.fieldName}" th:text="${error.message}"></a>
+                    </li>
+                </ul>
+            </div>
+        </div>
         <h2 class="govuk-heading-l" th:text="${selected != null ? 'Update announcement' : 'Create announcement'}"></h2>
         <form method="post"
+              th:object="${announcementForm}"
               th:action="${selected != null} ? @{/admin/manage-announcements/{id}/update(id=${selected})} : @{/admin/manage-announcements/create}">
             <input type="hidden" name="page" th:value="${page}">
-            <div class="govuk-form-group" th:classappend="${jsonError != null} ? 'govuk-form-group--error'">
-                <label class="govuk-label govuk-label--m" for="announcementJson">Announcement JSON</label>
-                <div id="announcementJson-hint" class="govuk-hint">
-                    Enter the announcement as JSON. Title is limited to 40 characters and message to 280 characters.
-                    Level must be INFO, WARNING or CRITICAL. Dates use local time. If startsAt is null or omitted,
-                    it defaults to the start of today; expiresAt is optional.
-                    <pre>
-                        {
-                        "title": "Scheduled maintenance",
-                        "message": "The service will be unavailable.",
-                        "level": "WARNING",
-                        "startsAt": "2026-12-01T09:00",
-                        "expiresAt": "2026-12-01T10:00"
-                        }
-                    </pre>
-                </div>
-                <p th:if="${jsonError}" class="govuk-error-message" id="announcementJson-error">
-                    <span class="govuk-visually-hidden">Error:</span> <span th:text="${jsonError}"></span>
+            <div class="govuk-form-group" th:classappend="${#fields.hasErrors('title')} ? 'govuk-form-group--error'">
+                <label class="govuk-label govuk-label--m" for="title">Title</label>
+                <div id="title-hint" class="govuk-hint">40 characters or fewer</div>
+                <p th:if="${#fields.hasErrors('title')}" id="title-error" class="govuk-error-message">
+                    <span class="govuk-visually-hidden">Error:</span> <span th:errors="*{title}"></span>
                 </p>
-                <textarea class="govuk-textarea" th:classappend="${jsonError != null} ? 'govuk-textarea--error'"
-                          id="announcementJson" name="announcementJson" rows="12"
-                          th:attr="aria-describedby=${jsonError != null ? 'announcementJson-hint announcementJson-error' : 'announcementJson-hint'}"
-                          th:text="${announcementJson}"></textarea>
+                <input class="govuk-input" th:classappend="${#fields.hasErrors('title')} ? 'govuk-input--error'"
+                       id="title" th:field="*{title}" maxlength="40"
+                       th:attr="aria-describedby=${#fields.hasErrors('title') ? 'title-hint title-error' : 'title-hint'}">
+            </div>
+            <div class="govuk-form-group" th:classappend="${#fields.hasErrors('message')} ? 'govuk-form-group--error'">
+                <label class="govuk-label govuk-label--m" for="message">Message</label>
+                <div id="message-hint" class="govuk-hint">280 characters or fewer</div>
+                <p th:if="${#fields.hasErrors('message')}" id="message-error" class="govuk-error-message">
+                    <span class="govuk-visually-hidden">Error:</span> <span th:errors="*{message}"></span>
+                </p>
+                <textarea class="govuk-textarea" th:classappend="${#fields.hasErrors('message')} ? 'govuk-textarea--error'"
+                          id="message" th:field="*{message}" maxlength="280" rows="4"
+                          th:attr="aria-describedby=${#fields.hasErrors('message') ? 'message-hint message-error' : 'message-hint'}"></textarea>
+            </div>
+            <div class="govuk-form-group" th:classappend="${#fields.hasErrors('level')} ? 'govuk-form-group--error'">
+                <label class="govuk-label govuk-label--m" for="level">Level</label>
+                <p th:if="${#fields.hasErrors('level')}" id="level-error" class="govuk-error-message">
+                    <span class="govuk-visually-hidden">Error:</span> <span th:errors="*{level}"></span>
+                </p>
+                <select class="govuk-select" id="level" th:field="*{level}"
+                        th:attr="aria-describedby=${#fields.hasErrors('level') ? 'level-error' : null}">
+                    <option value="INFO">Info</option>
+                    <option value="WARNING">Warning</option>
+                    <option value="CRITICAL">Critical</option>
+                </select>
+            </div>
+            <div class="govuk-form-group" th:classappend="${#fields.hasErrors('startsAt')} ? 'govuk-form-group--error'">
+                <label class="govuk-label govuk-label--m" for="startsAt">Start date and time (optional)</label>
+                <div id="startsAt-hint" class="govuk-hint">Local time. Defaults to the start of today if left blank.</div>
+                <p th:if="${#fields.hasErrors('startsAt')}" id="startsAt-error" class="govuk-error-message">
+                    <span class="govuk-visually-hidden">Error:</span> <span th:errors="*{startsAt}"></span>
+                </p>
+                <input type="datetime-local" step="any" class="govuk-input govuk-input--width-20" id="startsAt"
+                       th:field="*{startsAt}"
+                       th:attr="aria-describedby=${#fields.hasErrors('startsAt') ? 'startsAt-hint startsAt-error' : 'startsAt-hint'}">
+            </div>
+            <div class="govuk-form-group" th:classappend="${#fields.hasErrors('expiresAt')} ? 'govuk-form-group--error'">
+                <label class="govuk-label govuk-label--m" for="expiresAt">Expiry date and time (optional)</label>
+                <div id="expiresAt-hint" class="govuk-hint">Local time. Must be after the start date.</div>
+                <p th:if="${#fields.hasErrors('expiresAt')}" id="expiresAt-error" class="govuk-error-message">
+                    <span class="govuk-visually-hidden">Error:</span> <span th:errors="*{expiresAt}"></span>
+                </p>
+                <input type="datetime-local" step="any" class="govuk-input govuk-input--width-20" id="expiresAt"
+                       th:field="*{expiresAt}"
+                       th:attr="aria-describedby=${#fields.hasErrors('expiresAt') ? 'expiresAt-hint expiresAt-error' : 'expiresAt-hint'}">
             </div>
             <button type="submit" class="govuk-button" data-module="govuk-button">Submit</button>
             <button type="submit" form="cancel-announcement-form" class="govuk-button govuk-button--secondary"
@@ -84,7 +115,7 @@
                 <tr class="govuk-table__row" th:each="announcement : ${announcements}">
                     <th scope="row" class="govuk-table__header">
                         <a class="govuk-link"
-                           th:href="@{/admin/manage-announcements(page=${page}, selected=${announcement.id})} + '#announcementJson'"
+                           th:href="@{/admin/manage-announcements(page=${page}, selected=${announcement.id})} + '#title'"
                            th:text="${announcement.title}"></a>
                     </th>
                     <td class="govuk-table__cell" th:text="${announcement.message}"></td>
