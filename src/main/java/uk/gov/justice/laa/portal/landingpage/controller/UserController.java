@@ -18,7 +18,6 @@ import java.util.TreeSet;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 import org.jetbrains.annotations.NotNull;
 import org.modelmapper.ModelMapper;
@@ -761,19 +760,10 @@ public class UserController {
         Map<Integer, List<String>> selectedRolesByApp = getApiSelectedRolesFromSession(session);
 
         int currentIndex = Math.max(selectedAppIndex, 0);
-        // Mirror the legacy per-app journey: skip straight past any app with no new (non-held) roles to
-        // choose from, and auto-select when there is exactly one addable role.
-        while (currentIndex < apps.size()) {
-            List<String> addableRoleIds = rolesByAppIndex.get(currentIndex).stream()
-                    .map(AppRoleDto::getId)
-                    .filter(roleId -> !assignedRoleIds.contains(roleId))
-                    .toList();
-            if (addableRoleIds.size() > 1) {
-                break;
-            }
-            if (addableRoleIds.size() == 1) {
-                selectedRolesByApp.put(currentIndex, addableRoleIds);
-            }
+        // Always show the roles page for every selected app - including those where every role is
+        // already granted - so the admin can review and deselect individual roles, not just add new
+        // ones. Only an app with no roles at all has nothing to show, so skip straight past it.
+        while (currentIndex < apps.size() && rolesByAppIndex.get(currentIndex).isEmpty()) {
             currentIndex++;
         }
         session.setAttribute(API_ROLE_ASSIGNMENT_SELECTED_ROLES_SESSION_KEY, selectedRolesByApp);
@@ -788,20 +778,22 @@ public class UserController {
         session.setAttribute(API_ROLE_ASSIGNMENT_SELECTABLE_APP_INDEXES_SESSION_KEY, selectableAppIndexes);
 
         List<AppRoleDto> currentAppRoles = rolesByAppIndex.get(currentIndex);
-        List<String> currentSelectedIds = selectedRolesByApp.getOrDefault(currentIndex, List.of());
+        // On first visit (no explicit selection made yet for this app), default every already-granted
+        // role to checked so re-submitting without changes keeps existing access - but, unlike the
+        // legacy journey, the checkbox stays enabled so the admin can uncheck it to remove that role.
+        List<String> currentSelectedIds = selectedRolesByApp.containsKey(currentIndex)
+                ? selectedRolesByApp.get(currentIndex)
+                : currentAppRoles.stream().map(AppRoleDto::getId).filter(assignedRoleIds::contains).toList();
         List<AppRoleViewModel> roleViewModels = currentAppRoles.stream()
-                .map(role -> {
-                    boolean alreadyAssigned = assignedRoleIds.contains(role.getId());
-                    return AppRoleViewModel.builder()
-                            .id(role.getId())
-                            .name(role.getName())
-                            .description(role.getDescription())
-                            .ordinal(role.getOrdinal())
-                            .appOrdinal(role.getApp().getOrdinal())
-                            .selected(alreadyAssigned || currentSelectedIds.contains(role.getId()))
-                            .changeNotAllowed(alreadyAssigned)
-                            .build();
-                })
+                .map(role -> AppRoleViewModel.builder()
+                        .id(role.getId())
+                        .name(role.getName())
+                        .description(role.getDescription())
+                        .ordinal(role.getOrdinal())
+                        .appOrdinal(role.getApp().getOrdinal())
+                        .selected(currentSelectedIds.contains(role.getId()))
+                        .changeNotAllowed(false)
+                        .build())
                 .sorted()
                 .toList();
 
@@ -870,8 +862,9 @@ public class UserController {
         Set<String> assignedRoleIds = (Set<String>) getObjectFromHttpSession(session,
                 API_ROLE_ASSIGNMENT_ASSIGNED_ROLE_IDS_SESSION_KEY, Set.class).orElseGet(Set::of);
 
-        // Show both newly selected (addable) roles and any roles the user already holds for the selected
-        // apps, so the page always reflects the full set of roles that will be (re-)confirmed/granted.
+        // Show only the roles the admin has explicitly selected for each app on the roles step
+        // (selectedRolesByApp is the authoritative, complete decision per app, including deselections
+        // of previously-held roles), tagging any that were already granted for an "(already granted)" hint.
         Map<String, List<UserRole>> selectedAppRolesGrouped = new LinkedHashMap<>();
         for (Map.Entry<Integer, List<AppRoleDto>> entry : rolesByAppIndex.entrySet()) {
             int appIndex = entry.getKey();
@@ -879,7 +872,7 @@ public class UserController {
             String changeUrl = "/admin/users/manage/" + profileId + "/assign-roles/roles?selectedAppIndex=" + appIndex;
             for (AppRoleDto role : entry.getValue()) {
                 boolean alreadyAssigned = assignedRoleIds.contains(role.getId());
-                if (selectedIds.contains(role.getId()) || alreadyAssigned) {
+                if (selectedIds.contains(role.getId())) {
                     UserRole userRole = UserRole.builder()
                             .appName(role.getApp().getName())
                             .roleName(role.getName())
@@ -913,44 +906,60 @@ public class UserController {
             return "redirect:/admin/users/manage/" + profileId + "/assign-roles";
         }
 
+        List<AppDto> selectedApps = getListFromHttpSession(session, API_ROLE_ASSIGNMENT_APPS_SESSION_KEY, AppDto.class)
+                .orElse(null);
         Map<Integer, List<String>> selectedRolesByApp = getObjectFromHttpSession(session,
                 API_ROLE_ASSIGNMENT_SELECTED_ROLES_SESSION_KEY, Map.class).map(this::castSelectedRolesByIndex).orElse(null);
-        if (selectedRolesByApp == null) {
+        if (selectedApps == null || selectedRolesByApp == null) {
             return "redirect:/admin/users/manage/" + profileId + "/assign-roles";
         }
 
         @SuppressWarnings("unchecked")
         Set<String> assignedRoleIds = (Set<String>) getObjectFromHttpSession(session,
                 API_ROLE_ASSIGNMENT_ASSIGNED_ROLE_IDS_SESSION_KEY, Set.class).orElseGet(Set::of);
-        Map<Integer, List<AppRoleDto>> rolesByAppIndex = getObjectFromHttpSession(session,
-                API_ROLE_ASSIGNMENT_ROLES_BY_APP_SESSION_KEY, Map.class).map(this::castAppRolesByIndex).orElse(Map.of());
 
-        // Re-send every role already held for the selected apps alongside any newly selected ones, so
-        // confirming is always possible (and idempotent) even when nothing new was chosen -
-        // assign-app-roles is additive, so re-posting already-held roles is a safe no-op.
-        List<String> heldRoleIdsForSelectedApps = rolesByAppIndex.values().stream()
-                .flatMap(List::stream)
-                .map(AppRoleDto::getId)
-                .filter(assignedRoleIds::contains)
-                .distinct()
-                .toList();
+        // update-app-roles replaces the complete role set per app. The roles step shows every selected
+        // app (pre-checking already-held roles, but leaving them editable), so selectedRolesByApp is
+        // already the admin's complete, explicit decision for each app - including any unchecked
+        // (removed) previously-held roles - and must be sent as-is rather than re-added to.
+        Map<UUID, Set<UUID>> appsAndRoles = new LinkedHashMap<>();
+        for (int i = 0; i < selectedApps.size(); i++) {
+            Set<String> desiredRoleIds = new HashSet<>(selectedRolesByApp.getOrDefault(i, List.of()));
+            appsAndRoles.put(parseAssignmentId(selectedApps.get(i).getId()),
+                    desiredRoleIds.stream().map(this::parseAssignmentId).collect(Collectors.toSet()));
+        }
 
-        List<UUID> roleIds = Stream.concat(selectedRolesByApp.values().stream().flatMap(List::stream),
-                        heldRoleIdsForSelectedApps.stream())
-                .distinct()
-                .map(this::parseAssignmentId)
-                .toList();
-        if (roleIds.isEmpty()) {
+        // Any candidate app that currently holds roles but is no longer selected has been deliberately
+        // deselected on the apps step - send an empty role set so update-app-roles removes its access
+        // rather than silently leaving it untouched.
+        List<AppDto> candidateApps = getListFromHttpSession(session,
+                API_ROLE_ASSIGNMENT_CANDIDATE_APPS_SESSION_KEY, AppDto.class).orElse(List.of());
+        Map<String, List<AppRoleDto>> rolesByAppId = getObjectFromHttpSession(session,
+                API_ROLE_ASSIGNMENT_ROLES_BY_APP_ID_SESSION_KEY, Map.class).map(this::castRolesByAppId).orElse(Map.of());
+        Set<String> selectedAppIds = selectedApps.stream().map(AppDto::getId).collect(Collectors.toSet());
+        for (AppDto app : candidateApps) {
+            if (selectedAppIds.contains(app.getId())) {
+                continue;
+            }
+            boolean hadAssignedRole = rolesByAppId.getOrDefault(app.getId(), List.of()).stream()
+                    .map(AppRoleDto::getId)
+                    .anyMatch(assignedRoleIds::contains);
+            if (hadAssignedRole) {
+                appsAndRoles.put(parseAssignmentId(app.getId()), Set.of());
+            }
+        }
+
+        if (appsAndRoles.isEmpty()) {
             redirectAttributes.addFlashAttribute("errorMessage", "Select at least one role.");
             return "redirect:/admin/users/manage/" + profileId + "/assign-roles";
         }
 
         // Only the command API can authorize these IDs against the current actor and target.
-        userProfileQueryService.assignRoles(profileId, roleIds);
+        userProfileQueryService.updateRoles(profileId, appsAndRoles);
 
         clearApiRoleAssignmentSession(session);
 
-        redirectAttributes.addFlashAttribute("roleAssignmentSuccess", "Roles assigned successfully.");
+        redirectAttributes.addFlashAttribute("roleAssignmentSuccess", "Roles updated successfully.");
         return "redirect:/admin/users/manage/" + profileId;
     }
 

@@ -148,4 +148,10 @@ public class DoNothingUserDataApiClient implements UserDataApiClient {
                                          RoleAssignmentContract.Command command) {
         throw disabled();
     }
+
+    @Override
+    public CommandResult updateAppRoles(String userAccessToken, String userOid, String correlationId,
+                                         RoleAssignmentContract.UpdateCommand command) {
+        throw disabled();
+    }
 }

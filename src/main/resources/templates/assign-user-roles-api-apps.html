@@ -33,7 +33,8 @@
                         th:text="|Which services will ${profile.fullName()} be granted access to?|">Which services will this user be granted access to?</h1>
                 </legend>
                 <div id="apps-hint" class="govuk-hint">
-                    Select all that apply. Existing service access cannot be removed here.
+                    Select all services this user should have access to. Unselecting a service the user
+                    already has access to will remove all of their roles for it.
                 </div>
 
                 <th:block th:each="groupEntry : ${groupedApps.entrySet()}">

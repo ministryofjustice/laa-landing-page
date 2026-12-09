@@ -766,7 +766,7 @@ class UserControllerTest {
     }
 
     @Test
-    void editAccessRolesLocksAlreadyAssignedRoleAndOnlyRequiresNewSelection() {
+    void editAccessRolesPreSelectsAlreadyAssignedRoleButLeavesItEditable() {
         ReflectionTestUtils.setField(userController, "manageUsersDataApiEnabled", true);
         ReflectionTestUtils.setField(userController, "assignRolesDataApiEnabled", true);
         UUID id = UUID.fromString(PROFILE_ID);
@@ -801,16 +801,16 @@ class UserControllerTest {
         var assignedRole = renderedRoles.stream().filter(r -> r.getId().equals(assignedRoleId.toString())).findFirst().orElseThrow();
         var addableRole = renderedRoles.stream().filter(r -> r.getId().equals(addableRoleId.toString())).findFirst().orElseThrow();
         assertThat(assignedRole.isSelected()).isTrue();
-        assertThat(assignedRole.isChangeNotAllowed()).isTrue();
+        assertThat(assignedRole.isChangeNotAllowed()).isFalse();
         assertThat(addableRole.isSelected()).isFalse();
         assertThat(addableRole.isChangeNotAllowed()).isFalse();
     }
 
     @Test
     void checkAnswerSubmitSendsBothTheNewlyCheckedRoleAndAnyAlreadyHeldRoleForTheApp() {
-        // Guards against a request payload that is built solely from Role.assigned()==true roles:
-        // the submitted appRoleIds must include a role the user newly ticked on the roles page,
-        // alongside any role they already held for that same app.
+        // Guards against a request payload that drops the already-held role: the submitted
+        // appRoleIds must include a role the user newly ticked on the roles page, alongside any
+        // role they already held for that same app and left ticked.
         ReflectionTestUtils.setField(userController, "manageUsersDataApiEnabled", true);
         ReflectionTestUtils.setField(userController, "assignRolesDataApiEnabled", true);
         UUID id = UUID.fromString(PROFILE_ID);
@@ -838,18 +838,22 @@ class UserControllerTest {
         userController.saveApiRoleAssignmentApps(PROFILE_ID, List.of(app.getId()), testSession);
         userController.editApiRoleAssignmentRoles(PROFILE_ID, 0, model, testSession);
 
-        // Simulate the roles-page form POST: only the non-disabled "Billing Viewer" checkbox is
-        // ticked by the user (the already-assigned "Billing Approver" checkbox is disabled, so a
-        // real browser would never submit it here).
+        // Simulate the roles-page form POST: the already-assigned "Billing Approver" checkbox is
+        // pre-checked but editable, so a real browser submits it alongside the newly ticked
+        // "Billing Viewer" checkbox; "Billing Admin" is left unticked.
         var rolesRedirect = new RedirectAttributesModelMap();
-        userController.saveApiRoleAssignmentRoles(PROFILE_ID, List.of(newlySelectedRoleId.toString()), 0, testSession, rolesRedirect);
+        userController.saveApiRoleAssignmentRoles(PROFILE_ID,
+                List.of(assignedRoleId.toString(), newlySelectedRoleId.toString()), 0, testSession, rolesRedirect);
 
         var checkAnswerRedirect = new RedirectAttributesModelMap();
         assertThat(userController.apiRoleAssignmentCheckAnswerSubmit(PROFILE_ID, testSession, checkAnswerRedirect))
                 .isEqualTo("redirect:/admin/users/manage/" + id);
 
-        verify(userProfileQueryService).assignRoles(eq(id), argThat(roleIds ->
-                roleIds.containsAll(List.of(newlySelectedRoleId, assignedRoleId)) && !roleIds.contains(notSelectedRoleId)));
+        verify(userProfileQueryService).updateRoles(eq(id), argThat(appsAndRoles -> {
+            var roleIds = appsAndRoles.get(UUID.fromString(app.getId()));
+            return roleIds != null && roleIds.containsAll(List.of(newlySelectedRoleId, assignedRoleId))
+                    && !roleIds.contains(notSelectedRoleId);
+        }));
     }
 
     @Test
@@ -871,9 +875,11 @@ class UserControllerTest {
         MockHttpSession testSession = new MockHttpSession();
         userController.editApiRoleAssignmentApps(PROFILE_ID, null, model, testSession);
         userController.saveApiRoleAssignmentApps(PROFILE_ID, List.of(app.getId()), testSession);
-        // A single already-assigned role with no addable roles is auto-skipped straight to check-answer.
+        // The roles page always shows so an already-assigned role can be reviewed/deselected.
         assertThat(userController.editApiRoleAssignmentRoles(PROFILE_ID, 0, model, testSession))
-                .isEqualTo("redirect:/admin/users/manage/" + id + "/assign-roles/check-answer");
+                .isEqualTo("assign-user-roles-api");
+        var rolesRedirect = new RedirectAttributesModelMap();
+        userController.saveApiRoleAssignmentRoles(PROFILE_ID, List.of(assignedRoleId.toString()), 0, testSession, rolesRedirect);
 
         assertThat(userController.apiRoleAssignmentCheckAnswer(PROFILE_ID, model, testSession))
                 .isEqualTo("assign-user-roles-api-check-answer");
@@ -887,6 +893,44 @@ class UserControllerTest {
             assertThat(role.getRoleName()).isEqualTo("Billing Approver");
             assertThat(role.isAlreadyAssigned()).isTrue();
         });
+    }
+
+    @Test
+    void checkAnswerOmitsAnAlreadyAssignedRoleThatWasDeselectedOnTheRolesPage() {
+        ReflectionTestUtils.setField(userController, "manageUsersDataApiEnabled", true);
+        ReflectionTestUtils.setField(userController, "assignRolesDataApiEnabled", true);
+        UUID id = UUID.fromString(PROFILE_ID);
+        var profile = new UserProfileDetailView(id, true, uk.gov.justice.laa.datauserapi.contracts.domain.UserType.EXTERNAL,
+                "bob@example.test", "Bob", "Legal Services", "12345", false, null, null, false,
+                null, false, false, List.of(), List.of());
+        UUID assignedRoleId = UUID.randomUUID();
+        UUID keptRoleId = UUID.randomUUID();
+        var options = List.of(new RoleAssignmentContract.Role(assignedRoleId, "Billing Approver", true),
+                new RoleAssignmentContract.Role(keptRoleId, "Billing Viewer", true));
+        var app = AppDto.builder().id(UUID.randomUUID().toString()).name("Billing").ordinal(0).build();
+        var assignedAppRoleDto = AppRoleDto.builder().id(assignedRoleId.toString()).name("Billing Approver")
+                .ordinal(0).app(app).build();
+        var keptAppRoleDto = AppRoleDto.builder().id(keptRoleId.toString()).name("Billing Viewer")
+                .ordinal(1).app(app).build();
+        when(userProfileQueryService.getProfile(id)).thenReturn(profile);
+        when(userProfileQueryService.assignableRoles(id)).thenReturn(options);
+        when(appRoleService.getByIds(any())).thenReturn(List.of(assignedAppRoleDto, keptAppRoleDto));
+        MockHttpSession testSession = new MockHttpSession();
+        userController.editApiRoleAssignmentApps(PROFILE_ID, null, model, testSession);
+        userController.saveApiRoleAssignmentApps(PROFILE_ID, List.of(app.getId()), testSession);
+        userController.editApiRoleAssignmentRoles(PROFILE_ID, 0, model, testSession);
+
+        // Admin unchecks the already-assigned "Billing Approver" role, keeping only "Billing Viewer".
+        var rolesRedirect = new RedirectAttributesModelMap();
+        userController.saveApiRoleAssignmentRoles(PROFILE_ID, List.of(keptRoleId.toString()), 0, testSession, rolesRedirect);
+
+        assertThat(userController.apiRoleAssignmentCheckAnswer(PROFILE_ID, model, testSession))
+                .isEqualTo("assign-user-roles-api-check-answer");
+
+        @SuppressWarnings("unchecked")
+        var grouped = (Map<String, List<UserRole>>) model.getAttribute("selectedAppRolesGrouped");
+        assertThat(grouped.get("Billing")).singleElement().satisfies(role ->
+                assertThat(role.getRoleName()).isEqualTo("Billing Viewer"));
     }
 
     @Test
@@ -909,11 +953,91 @@ class UserControllerTest {
         userController.editApiRoleAssignmentApps(PROFILE_ID, null, model, testSession);
         userController.saveApiRoleAssignmentApps(PROFILE_ID, List.of(app.getId()), testSession);
         userController.editApiRoleAssignmentRoles(PROFILE_ID, 0, model, testSession);
+        // Simulate confirming the roles page with the already-assigned checkbox left ticked.
+        var rolesRedirect = new RedirectAttributesModelMap();
+        userController.saveApiRoleAssignmentRoles(PROFILE_ID, List.of(assignedRoleId.toString()), 0, testSession, rolesRedirect);
 
         var redirect = new RedirectAttributesModelMap();
         assertThat(userController.apiRoleAssignmentCheckAnswerSubmit(PROFILE_ID, testSession, redirect))
                 .isEqualTo("redirect:/admin/users/manage/" + id);
-        verify(userProfileQueryService).assignRoles(id, List.of(assignedRoleId));
+        verify(userProfileQueryService).updateRoles(id, Map.of(UUID.fromString(app.getId()), Set.of(assignedRoleId)));
+    }
+
+    @Test
+    void checkAnswerSubmitRemovesRolesForAnAppThatWasDeselectedOnTheAppsStep() {
+        // Guards against the additive-only bug: deselecting an app the profile already had access to
+        // must actually revoke that app's roles via update-app-roles, not silently leave them in place.
+        ReflectionTestUtils.setField(userController, "manageUsersDataApiEnabled", true);
+        ReflectionTestUtils.setField(userController, "assignRolesDataApiEnabled", true);
+        UUID id = UUID.fromString(PROFILE_ID);
+        var profile = new UserProfileDetailView(id, true, uk.gov.justice.laa.datauserapi.contracts.domain.UserType.EXTERNAL,
+                "bob@example.test", "Bob", "Legal Services", "12345", false, null, null, false,
+                null, false, false, List.of(), List.of());
+        UUID keptAssignedRoleId = UUID.randomUUID();
+        UUID removedAssignedRoleId = UUID.randomUUID();
+        var options = List.of(new RoleAssignmentContract.Role(keptAssignedRoleId, "Billing Approver", true),
+                new RoleAssignmentContract.Role(removedAssignedRoleId, "Reporting Viewer", true));
+        var keptApp = AppDto.builder().id(UUID.randomUUID().toString()).name("Billing").ordinal(0).build();
+        var removedApp = AppDto.builder().id(UUID.randomUUID().toString()).name("Reporting").ordinal(1).build();
+        var keptAppRoleDto = AppRoleDto.builder().id(keptAssignedRoleId.toString()).name("Billing Approver")
+                .ordinal(0).app(keptApp).build();
+        var removedAppRoleDto = AppRoleDto.builder().id(removedAssignedRoleId.toString()).name("Reporting Viewer")
+                .ordinal(0).app(removedApp).build();
+        when(userProfileQueryService.getProfile(id)).thenReturn(profile);
+        when(userProfileQueryService.assignableRoles(id)).thenReturn(options);
+        when(appRoleService.getByIds(any())).thenReturn(List.of(keptAppRoleDto, removedAppRoleDto));
+        MockHttpSession testSession = new MockHttpSession();
+        userController.editApiRoleAssignmentApps(PROFILE_ID, null, model, testSession);
+        // Only "Billing" stays selected; "Reporting" - previously granted - is deselected here.
+        userController.saveApiRoleAssignmentApps(PROFILE_ID, List.of(keptApp.getId()), testSession);
+        userController.editApiRoleAssignmentRoles(PROFILE_ID, 0, model, testSession);
+        // Confirm the roles page for "Billing" with its already-assigned role left ticked.
+        var rolesRedirect = new RedirectAttributesModelMap();
+        userController.saveApiRoleAssignmentRoles(PROFILE_ID, List.of(keptAssignedRoleId.toString()), 0, testSession, rolesRedirect);
+
+        var redirect = new RedirectAttributesModelMap();
+        assertThat(userController.apiRoleAssignmentCheckAnswerSubmit(PROFILE_ID, testSession, redirect))
+                .isEqualTo("redirect:/admin/users/manage/" + id);
+        verify(userProfileQueryService).updateRoles(id, Map.of(
+                UUID.fromString(keptApp.getId()), Set.of(keptAssignedRoleId),
+                UUID.fromString(removedApp.getId()), Set.of()));
+    }
+
+    @Test
+    void checkAnswerSubmitRemovesAnIndividualRoleDeselectedWithinAKeptApp() {
+        // Guards against the complementary bug: unchecking a single already-granted role on the
+        // roles page (while keeping the app itself and its other roles selected) must actually
+        // remove that one role via update-app-roles, not silently resurrect it.
+        ReflectionTestUtils.setField(userController, "manageUsersDataApiEnabled", true);
+        ReflectionTestUtils.setField(userController, "assignRolesDataApiEnabled", true);
+        UUID id = UUID.fromString(PROFILE_ID);
+        var profile = new UserProfileDetailView(id, true, uk.gov.justice.laa.datauserapi.contracts.domain.UserType.EXTERNAL,
+                "bob@example.test", "Bob", "Legal Services", "12345", false, null, null, false,
+                null, false, false, List.of(), List.of());
+        UUID keptRoleId = UUID.randomUUID();
+        UUID removedRoleId = UUID.randomUUID();
+        var options = List.of(new RoleAssignmentContract.Role(keptRoleId, "Billing Approver", true),
+                new RoleAssignmentContract.Role(removedRoleId, "Billing Viewer", true));
+        var app = AppDto.builder().id(UUID.randomUUID().toString()).name("Billing").ordinal(0).build();
+        var keptAppRoleDto = AppRoleDto.builder().id(keptRoleId.toString()).name("Billing Approver")
+                .ordinal(0).app(app).build();
+        var removedAppRoleDto = AppRoleDto.builder().id(removedRoleId.toString()).name("Billing Viewer")
+                .ordinal(1).app(app).build();
+        when(userProfileQueryService.getProfile(id)).thenReturn(profile);
+        when(userProfileQueryService.assignableRoles(id)).thenReturn(options);
+        when(appRoleService.getByIds(any())).thenReturn(List.of(keptAppRoleDto, removedAppRoleDto));
+        MockHttpSession testSession = new MockHttpSession();
+        userController.editApiRoleAssignmentApps(PROFILE_ID, null, model, testSession);
+        userController.saveApiRoleAssignmentApps(PROFILE_ID, List.of(app.getId()), testSession);
+        userController.editApiRoleAssignmentRoles(PROFILE_ID, 0, model, testSession);
+        // Simulate unchecking "Billing Viewer" on the roles page while leaving "Billing Approver" ticked.
+        var rolesRedirect = new RedirectAttributesModelMap();
+        userController.saveApiRoleAssignmentRoles(PROFILE_ID, List.of(keptRoleId.toString()), 0, testSession, rolesRedirect);
+
+        var redirect = new RedirectAttributesModelMap();
+        assertThat(userController.apiRoleAssignmentCheckAnswerSubmit(PROFILE_ID, testSession, redirect))
+                .isEqualTo("redirect:/admin/users/manage/" + id);
+        verify(userProfileQueryService).updateRoles(id, Map.of(UUID.fromString(app.getId()), Set.of(keptRoleId)));
     }
 
     @Test
@@ -944,7 +1068,7 @@ class UserControllerTest {
     }
 
     @Test
-    void editAccessAutoSelectsSingleRoleAppAndGoesToCheckAnswers() {
+    void editAccessAlwaysShowsRolesPageEvenWithASingleAddableRole() {
         ReflectionTestUtils.setField(userController, "manageUsersDataApiEnabled", true);
         ReflectionTestUtils.setField(userController, "assignRolesDataApiEnabled", true);
         UUID id = UUID.fromString(PROFILE_ID);
@@ -963,7 +1087,7 @@ class UserControllerTest {
         userController.saveApiRoleAssignmentApps(PROFILE_ID, List.of(app.getId()), testSession);
 
         assertThat(userController.editApiRoleAssignmentRoles(PROFILE_ID, 0, model, testSession))
-                .isEqualTo("redirect:/admin/users/manage/" + id + "/assign-roles/check-answer");
+                .isEqualTo("assign-user-roles-api");
     }
 
     @Test
@@ -980,7 +1104,7 @@ class UserControllerTest {
 
         assertThat(userController.saveApiRoleAssignmentRoles(PROFILE_ID, List.of(role.toString()), 0, testSession, redirect))
                 .isEqualTo("redirect:/admin/users/manage/" + id + "/assign-roles/check-answer");
-        verify(userProfileQueryService, never()).assignRoles(any(), any());
+        verify(userProfileQueryService, never()).updateRoles(any(), any());
         verify(userProfileQueryService, never()).assignableRoles(any());
     }
 
@@ -992,13 +1116,15 @@ class UserControllerTest {
         UUID role = UUID.randomUUID();
         var redirect = new RedirectAttributesModelMap();
         MockHttpSession testSession = new MockHttpSession();
+        var app = AppDto.builder().id(UUID.randomUUID().toString()).name("Billing").ordinal(0).build();
         testSession.setAttribute("apiRoleAssignmentProfileId", id);
+        testSession.setAttribute("apiRoleAssignmentApps", List.of(app));
         testSession.setAttribute("apiRoleAssignmentSelectedRoles", Map.of(0, List.of(role.toString())));
 
         assertThat(userController.apiRoleAssignmentCheckAnswerSubmit(PROFILE_ID, testSession, redirect))
                 .isEqualTo("redirect:/admin/users/manage/" + id);
         assertThat(redirect.getFlashAttributes()).containsKey("roleAssignmentSuccess");
-        verify(userProfileQueryService).assignRoles(id, List.of(role));
+        verify(userProfileQueryService).updateRoles(id, Map.of(UUID.fromString(app.getId()), Set.of(role)));
         verify(userProfileQueryService, never()).assignableRoles(any());
     }
 
@@ -1017,7 +1143,7 @@ class UserControllerTest {
 
         assertThat(userController.apiRoleAssignmentCheckAnswerSubmit(PROFILE_ID, testSession, redirect))
                 .isEqualTo("redirect:/admin/users/manage/" + id + "/assign-roles");
-        verify(userProfileQueryService, never()).assignRoles(any(), any());
+        verify(userProfileQueryService, never()).updateRoles(any(), any());
     }
 
     @Test

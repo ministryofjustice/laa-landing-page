@@ -159,6 +159,42 @@ class LiveUserDataApiClientProfileQueriesTest {
     }
 
     @Test
+    void updateAppRolesReturnsTheCommandResultOnSuccess() {
+        // Like assign-app-roles, update-app-roles returns the shared CommandResult{success, message}
+        // shape (plus an appRoles field the client doesn't need).
+        server.expect(requestTo("https://data-api.example/api/v1/commands/user-profiles/update-app-roles"))
+                .andExpect(method(HttpMethod.POST))
+                .andRespond(withSuccess("""
+                    {"success":true,"message":"Roles updated.","appRoles":{"items":[]}}
+                    """, MediaType.APPLICATION_JSON));
+
+        var command = new RoleAssignmentContract.UpdateCommand(BOB_ID,
+                java.util.List.of(new RoleAssignmentContract.AppRoleSelection(BILLING_ID, java.util.Set.of())));
+        var result = client.updateAppRoles("alice-login-token", "alice-oid", "cid", command);
+
+        assertThat(result.success()).isTrue();
+        assertThat(result.message()).isEqualTo("Roles updated.");
+        server.verify();
+    }
+
+    @Test
+    void updateAppRolesSendsCompletePerAppRoleSetsAndSurfacesBackendDenial() {
+        server.expect(requestTo("https://data-api.example/api/v1/commands/user-profiles/update-app-roles"))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(header("Authorization", "Bearer alice-delegated-token"))
+                .andExpect(content().json("""
+                    {"userProfileId":"%s","appsAndRoles":[{"appId":"%s","appRoleIds":[]}]}
+                    """.formatted(BOB_ID, BILLING_ID), org.springframework.test.json.JsonCompareMode.STRICT))
+                .andRespond(withStatus(HttpStatus.FORBIDDEN));
+
+        var command = new RoleAssignmentContract.UpdateCommand(BOB_ID,
+                java.util.List.of(new RoleAssignmentContract.AppRoleSelection(BILLING_ID, java.util.Set.of())));
+        assertThatThrownBy(() -> client.updateAppRoles("alice-login-token", "alice-oid", "cid", command))
+                .isInstanceOfSatisfying(UserDataApiClientException.class, e -> assertThat(e.getStatusCode()).isEqualTo(403));
+        server.verify();
+    }
+
+    @Test
     void readsAccountAndSubmitsDetailsUsingDelegatedApi() {
         server.expect(requestTo("https://data-api.example/api/v1/queries/users/" + BOB_ID))
                 .andExpect(method(HttpMethod.GET))

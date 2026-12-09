@@ -246,6 +246,28 @@ public class LiveUserDataApiClient implements UserDataApiClient {
     }
 
     @Override
+    public CommandResult updateAppRoles(String userAccessToken, String userOid, String correlationId,
+                                         RoleAssignmentContract.UpdateCommand command) {
+        String cid = resolveCorrelationId(correlationId);
+        String token = oboTokenService.acquireOboToken(userAccessToken, userOid);
+        logger.debug("Calling data API POST /commands/user-profiles/update-app-roles: correlationId={}, userProfileId={}, appsAndRoles={}",
+                cid, command.userProfileId(), command.appsAndRoles());
+        try {
+            CommandResult result = retrieve(
+                    userDataApiRestClient.post().uri("/api/v1/commands/user-profiles/update-app-roles").body(command), token, cid)
+                    .body(CommandResult.class);
+            logger.debug("Update-app-roles response: correlationId={}, success={}, message={}",
+                    cid, result == null ? null : result.success(), result == null ? null : result.message());
+            return result;
+        } catch (RestClientException e) {
+            // Thrown by response-body deserialization when the payload doesn't match CommandResult.
+            logger.error("Failed to parse update-app-roles response: correlationId={}, profileId={}, appsAndRoles={}, error={}",
+                    cid, command.userProfileId(), command.appsAndRoles(), e.toString());
+            throw e;
+        }
+    }
+
+    @Override
     public FirmPageResponse queryFirms(String userAccessToken, String userOid, String correlationId,
                                        String firm, String firmType, int pageNumber, int pageSize, String sortBy) {
         String cid = resolveCorrelationId(correlationId);

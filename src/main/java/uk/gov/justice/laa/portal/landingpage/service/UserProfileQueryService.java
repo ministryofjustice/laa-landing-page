@@ -23,7 +23,9 @@ import uk.gov.justice.laa.portal.landingpage.model.PaginatedUsers;
 
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 
 @Service
@@ -99,6 +101,25 @@ public class UserProfileQueryService {
         // the roles granted - there's no role list to cross-check the request against.
         if (result == null || !result.success()) {
             log.warn("Assign-app-roles failed for profileId={}, roleIds={}: result={}", profileId, roleIds, result);
+            throw unavailable();
+        }
+    }
+
+    /**
+     * Replaces the complete role set for each app in {@code appsAndRoles} - an empty role set
+     * removes all roles for that app - leaving any app omitted from the map untouched.
+     * Unlike {@link #assignRoles}, this can both grant and revoke roles in a single call.
+     */
+    public void updateRoles(UUID profileId, Map<UUID, Set<UUID>> appsAndRoles) {
+        var appRoleSelections = appsAndRoles.entrySet().stream()
+                .map(entry -> new RoleAssignmentContract.AppRoleSelection(entry.getKey(), entry.getValue()))
+                .toList();
+        var command = new RoleAssignmentContract.UpdateCommand(profileId, appRoleSelections);
+        var result = call((token, oid, cid) -> userDataApiClient.updateAppRoles(token, oid, cid, command));
+        // update-app-roles returns the shared CommandResult{success, message} shape (plus an
+        // appRoles field we don't need), same as assign-app-roles.
+        if (result == null || !result.success()) {
+            log.warn("Update-app-roles failed for profileId={}, appsAndRoles={}: result={}", profileId, appsAndRoles, result);
             throw unavailable();
         }
     }

@@ -60,6 +60,15 @@ public interface UserDataApiClient {
                                   RoleAssignmentContract.Command command);
 
     /**
+     * Calls {@code POST /api/v1/commands/user-profiles/update-app-roles}. Unlike
+     * {@link #assignAppRoles}, this replaces the complete role set for each app listed in the
+     * command — an empty role set removes all roles for that app — while any app omitted from the
+     * command is left untouched.
+     */
+    CommandResult updateAppRoles(String userAccessToken, String userOid, String correlationId,
+                                  RoleAssignmentContract.UpdateCommand command);
+
+    /**
      * Calls {@code GET /api/v1/queries/firms}. {@code pageNumber} is zero-indexed.
      * {@code sortBy} uses the API format {@code field,direction}, e.g. {@code name,asc}.
      *

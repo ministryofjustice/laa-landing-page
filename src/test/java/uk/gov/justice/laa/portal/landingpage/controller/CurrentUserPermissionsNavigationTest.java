@@ -208,7 +208,8 @@ class CurrentUserPermissionsNavigationTest {
                 .contains("id=\"assign-role-error-summary-description\"")
                 .contains("href=\"#role-input-" + roleId + "\"", "Select at least one role.")
                 .contains("govuk-form-group--error", "aria-describedby=\"roles-hint roles-error\"")
-                .contains("Which roles will Bob be granted for Billing?", "Existing roles cannot be removed here.",
+                .contains("Which roles will Bob be granted for Billing?",
+                        "Unselecting a role they", "already have will remove it.",
                         "name=\"appRoleIds\"", "value=\"" + roleId + "\"",
                         "action=\"/admin/users/manage/" + id + "/assign-roles/roles\"", "Cancel");
         assertThat(templateEngine().process("assign-user-roles-api", Set.of("#breadcrumbs"), context))

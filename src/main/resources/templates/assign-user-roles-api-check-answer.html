@@ -83,10 +83,9 @@
                 </div>
             </div>
         </div>
-        <p class="govuk-body">When you confirm, the user will be granted the roles listed above.</p>
+        <p class="govuk-body">When you confirm, the user's access will be updated to match the selections above — this may grant new roles and remove access to any services that are no longer selected.</p>
         <div class="govuk-button-group">
             <button type="submit" class="govuk-button" data-module="govuk-button"
-                    th:disabled="${selectedApps == null or selectedApps.isEmpty()}"
                     onclick="this.disabled=true; this.form.submit();">Confirm</button>
             <a th:href="@{/admin/users/manage/{id}(id=${profile.userProfileId()})}" class="govuk-link">Cancel</a>
         </div>

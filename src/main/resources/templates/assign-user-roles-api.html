@@ -31,7 +31,8 @@
                         th:text="|Which roles will ${profile.fullName()} be granted for ${currentApp.name}?|">Which roles will this user be granted?</h1>
                 </legend>
                 <div id="roles-hint" class="govuk-hint">
-                    Select all roles to assign for this service. Existing roles cannot be removed here.
+                    Select all roles this user should have for this service. Unselecting a role they
+                    already have will remove it.
                 </div>
                 <p th:if="${errorMessage}" id="roles-error" class="govuk-error-message">
                     <span class="govuk-visually-hidden">Error:</span>
@@ -40,14 +41,10 @@
                 <div class="govuk-checkboxes govuk-!-padding-top-3" data-module="govuk-checkboxes">
                     <div class="govuk-checkboxes__item" th:each="role : ${roles}">
                         <input class="govuk-checkboxes__input" type="checkbox" name="appRoleIds"
-                               th:id="|role-input-${role.id}|" th:value="${role.id}" th:checked="${role.selected}"
-                               th:disabled="${role.changeNotAllowed}">
+                               th:id="|role-input-${role.id}|" th:value="${role.id}" th:checked="${role.selected}">
                         <label class="govuk-label govuk-checkboxes__label" th:for="|role-input-${role.id}|"
                                th:text="${role.name}"></label>
                         <div class="govuk-hint govuk-checkboxes__hint" th:text="${role.description}"></div>
-                        <div th:if="${role.changeNotAllowed}" class="govuk-hint govuk-checkboxes__hint">
-                            Already granted
-                        </div>
                     </div>
                 </div>
             </fieldset>
