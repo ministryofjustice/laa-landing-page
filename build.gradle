@@ -100,7 +100,7 @@ dependencyManagement {
         dependency 'org.ow2.asm:asm:9.11.1'
         dependency 'io.github.classgraph:classgraph:4.8.201'
         // CVE-2026-59171: override the version used by the Notify client.
-        dependency 'org.json:json:20260719'
+        dependency 'org.json:json:20260814'
         dependencySet(group: 'net.minidev', version: '2.6.1') {
             entry 'json-smart'
             entry 'accessors-smart'
