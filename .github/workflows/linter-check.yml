@@ -5,6 +5,7 @@ on:
     types: [ opened, reopened, synchronize ]
     paths:
       - 'src/**/*.java'
+      - 'sso-test-app/**/*.java'
       - '**/*.gradle'
       - '**/*.gradle.kts'
       - '**/gradle.properties'

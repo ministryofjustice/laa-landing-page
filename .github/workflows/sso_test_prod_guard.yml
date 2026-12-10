@@ -1,0 +1,46 @@
+name: SSO Test App Production Guard
+
+# The SSO test app displays raw tokens, so it must never reach production. This fails a pull request if a
+# production workflow or manifest mentions it, or if its own workflows or manifests mention production.
+# It deliberately has no path filter so it can be made a required check.
+on:
+  pull_request:
+    types: [opened, reopened, synchronize]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Production files must not reference the SSO test app
+        run: |
+          failed=0
+          for file in .github/workflows/deploy_prd.yml .github/workflows/promote_to_prod.yml .github/workflows/snyk_prd.yml; do
+            if [ -f "$file" ] && grep -n -i -E 'sso[-_]test' "$file"; then
+              echo "::error file=$file::Production workflows must not reference the SSO test app"
+              failed=1
+            fi
+          done
+          exit $failed
+
+      - name: SSO test app files must not reference production
+        run: |
+          failed=0
+          for file in .github/workflows/deploy_sso_test_*.yml deployments-sso-test/templates/*.yml; do
+            if grep -n -i -E 'environment: *production|name: *production|\bprd\b|deploy_prd|promote_to_prod|snyk_prd' "$file"; then
+              echo "::error file=$file::The SSO test app must not reference production"
+              failed=1
+            fi
+          done
+          exit $failed

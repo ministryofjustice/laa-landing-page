@@ -74,7 +74,7 @@ jobs:
 
       - name: Build JAR
         if: ${{ !inputs.use_prebuilt_jar }}
-        run: ./gradlew bootJar
+        run: ./gradlew :bootJar
         env:
           GITHUB_ACTOR: ${{ github.actor }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

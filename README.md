@@ -9,6 +9,8 @@ It controls authentication and authorisation to most LAA web applications.
 Users of the Portal include both internal LAA staff and external solicitors (providers of legal aid).
 This is application is developed and maintained by the LAA portal stabilisation dev team.
 
+The repository also contains the [SiLAS SSO test application](sso-test-app/README.md), a separate diagnostic app for checking Entra tokens and SiLAS claim enrichment in DEV and TEST. It is never deployed to production.
+
 ## Running the app locally
 
 ### Prerequisites

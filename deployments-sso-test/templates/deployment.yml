@@ -1,0 +1,105 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sso-test-app
+  labels:
+    app: sso-test-app
+spec:
+  # One replica: sessions are in memory, and a restart only signs testers out.
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: sso-test-app
+  template:
+    metadata:
+      labels:
+        app: sso-test-app
+    spec:
+      serviceAccountName: sso-test-app
+      securityContext:
+        runAsUser: 10000
+        runAsNonRoot: true
+        fsGroup: 10000
+      automountServiceAccountToken: false
+      volumes:
+        - name: tmp
+          emptyDir: {}
+      containers:
+        - name: sso-test-app
+          image: ${REGISTRY}/${REPOSITORY}:${IMAGE_TAG}
+          imagePullPolicy: Always
+          securityContext:
+            runAsUser: 10000
+            runAsNonRoot: true
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+            seccompProfile:
+              type: RuntimeDefault
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+          ports:
+            - containerPort: 8080
+          resources:
+            requests:
+              memory: "256Mi"
+              cpu: "100m"
+            limits:
+              memory: "512Mi"
+              cpu: "500m"
+          livenessProbe:
+            httpGet:
+              path: ${CONTEXT_PATH}/actuator/health/liveness
+              port: 8080
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          readinessProbe:
+            httpGet:
+              path: ${CONTEXT_PATH}/actuator/health/readiness
+              port: 8080
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          startupProbe:
+            httpGet:
+              path: ${CONTEXT_PATH}/actuator/health/liveness
+              port: 8080
+            failureThreshold: 15
+            periodSeconds: 10
+          env:
+            - name: JAVA_TOOL_OPTIONS
+              value: "-XX:MaxRAMPercentage=65.0"
+            - name: LOG_LEVEL
+              value: "${LOG_LEVEL}"
+            - name: ENV_NAME
+              value: "${ENV_NAME}"
+            - name: ALLOWED_OIDS
+              value: "${ALLOWED_OIDS}"
+            - name: AZURE_CLIENT_SCOPES
+              value: "${AZURE_CLIENT_SCOPES}"
+            - name: CONTEXT_PATH
+              value: "${CONTEXT_PATH}"
+            # Entra settings come from one Kubernetes secret. See sso-test-app/README.md.
+            - name: AZURE_CLIENT_ID
+              valueFrom:
+                secretKeyRef:
+                  name: sso-test-app-entra
+                  key: AZURE_CLIENT_ID
+            - name: AZURE_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: sso-test-app-entra
+                  key: AZURE_CLIENT_SECRET
+            - name: AZURE_TENANT_ID
+              valueFrom:
+                secretKeyRef:
+                  name: sso-test-app-entra
+                  key: AZURE_TENANT_ID
+            - name: BASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: sso-test-app-entra
+                  key: BASE_URL

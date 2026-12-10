@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments :: head('Access denied')}"></head>
+<body>
+<div th:replace="~{fragments :: header(${environmentName})}"></div>
+<main class="wrap">
+  <h1>You do not have access</h1>
+  <p class="lead">You signed in as <b th:text="${email}">user@example.org</b>, but your account is not on the list of people allowed to view tokens in this environment.</p>
+  <div class="box warn">
+    To be added, send this object ID to the SiLAS team: <code th:text="${oid}">00000000-0000-0000-0000-000000000000</code>
+  </div>
+  <div class="btns">
+    <form th:action="@{/logout}" method="post">
+      <button class="btn btn-s" type="submit">Sign out</button>
+    </form>
+  </div>
+</main>
+</body>
+</html>
