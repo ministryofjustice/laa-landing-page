@@ -125,11 +125,11 @@
                         data-prevent-double-click="true">
                     Confirm and permanently delete user
                 </button>
-                <button type="button"
-                        class="govuk-button govuk-button--secondary"
-                        th:onclick="@{/admin/users/audit/entra/{id}(id=${user.userId})}">
+                <a class="govuk-button govuk-button--secondary" role="button" draggable="false"
+                   data-module="govuk-button"
+                   th:href="@{/admin/users/audit/{id}(id=${user.userId}, isEntraId=true)}">
                     Cancel
-                </button>
+                </a>
             </div>
 
         </form>
