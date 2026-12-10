@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en" th:replace="~{layout :: layout(title=~{::title}, mainContent=~{::#main-content}, pageCategory=${'edit-user'}, breadcrumbs=~{::#breadcrumbs})}"
+      xmlns:th="http://www.thymeleaf.org">
+<head><title>Edit - User Roles - Check your answers</title></head>
+<body>
+<nav aria-label="Breadcrumb" class="govuk-breadcrumbs" id="breadcrumbs">
+    <a class="govuk-back-link" th:href="${backUrl}">Back</a>
+</nav>
+<main class="govuk-main-wrapper" id="main-content">
+    <form method="post"
+          th:action="@{/admin/users/manage/{id}/assign-roles/check-answer(id=${profile.userProfileId()})}">
+        <h1 class="govuk-heading-l">Check your answers and confirm</h1>
+        <div th:if="${errorMessage}" class="govuk-error-summary" role="alert" aria-labelledby="error-summary-title"
+             aria-describedby="error-summary-description" data-module="govuk-error-summary">
+            <h2 class="govuk-error-summary__title" id="error-summary-title">There is a problem</h2>
+            <div class="govuk-error-summary__body" id="error-summary-description">
+                <ul class="govuk-list govuk-error-summary__list">
+                    <li><a href="#" th:text="${errorMessage}"></a></li>
+                </ul>
+            </div>
+        </div>
+        <div class="govuk-summary-card">
+            <div class="govuk-summary-card__title-wrapper">
+                <h2 class="govuk-summary-card__title">Services</h2>
+            </div>
+            <div class="govuk-summary-card__content">
+                <dl class="govuk-summary-list" th:if="${selectedApps != null and !selectedApps.isEmpty()}">
+                    <div class="govuk-summary-list__row">
+                        <dt class="govuk-summary-list__key">Services</dt>
+                        <dd class="govuk-summary-list__value">
+                            <div th:each="appName : ${selectedApps}">
+                                <span th:text="${appName}"></span>
+                            </div>
+                        </dd>
+                        <dd class="govuk-summary-list__actions">
+                            <a th:href="@{${appsChangeUrl}}" class="govuk-link">
+                                Change
+                                <span class="govuk-visually-hidden"> services</span>
+                            </a>
+                        </dd>
+                    </div>
+                </dl>
+                <div class="govuk-summary-list" th:if="${selectedApps == null or selectedApps.isEmpty()}">
+                    <div class="govuk-summary-list__row">
+                        <dd class="govuk-summary-list__value">
+                            <span>No services selected</span>
+                        </dd>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="govuk-summary-card">
+            <div class="govuk-summary-card__title-wrapper">
+                <h2 class="govuk-summary-card__title">Roles to be granted</h2>
+            </div>
+            <div class="govuk-summary-card__content">
+                <dl class="govuk-summary-list"
+                    th:if="${selectedAppRolesGrouped != null and !selectedAppRolesGrouped.isEmpty()}">
+                    <div th:each="app : ${selectedAppRolesGrouped.keySet()}" class="govuk-summary-list__row">
+                        <dt class="govuk-summary-list__key" th:text="${app}"></dt>
+                        <dd class="govuk-summary-list__value">
+                            <div th:each="appRole : ${selectedAppRolesGrouped.get(app)}">
+                                <span th:text="${appRole.roleName}"></span>
+                                <span th:if="${appRole.alreadyAssigned}" class="govuk-hint" style="display:inline">(already granted)</span>
+                            </div>
+                        </dd>
+                        <dd th:if="${selectedAppRolesGrouped.get(app).get(0).totalAppRoles > 1}"
+                            class="govuk-summary-list__actions">
+                            <a th:href="@{${selectedAppRolesGrouped.get(app).get(0).url}}" class="govuk-link">
+                                Change
+                                <span class="govuk-visually-hidden"> role</span>
+                            </a>
+                        </dd>
+                    </div>
+                </dl>
+                <div class="govuk-summary-list"
+                     th:if="${selectedAppRolesGrouped == null or selectedAppRolesGrouped.isEmpty()}">
+                    <div class="govuk-summary-list__row">
+                        <dd class="govuk-summary-list__value">
+                            <span>No role selected</span>
+                        </dd>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <p class="govuk-body">When you confirm, the user's access will be updated to match the selections above — this may grant new roles and remove access to any services that are no longer selected.</p>
+        <div class="govuk-button-group">
+            <button type="submit" class="govuk-button" data-module="govuk-button"
+                    onclick="this.disabled=true; this.form.submit();">Confirm</button>
+            <a th:href="@{/admin/users/manage/{id}(id=${profile.userProfileId()})}" class="govuk-link">Cancel</a>
+        </div>
+    </form>
+</main>
+</body>
+</html>

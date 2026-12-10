@@ -24,6 +24,7 @@ public class UserRole implements Serializable {
     private String appRoleName;
     private String appRoleAssignmentId;
     private boolean selected;
+    private boolean alreadyAssigned;
     private String url;
     private String serviceUrl;
     private boolean legacySync;

@@ -14,7 +14,10 @@ import org.springframework.web.util.UriBuilder;
 import tools.jackson.databind.JsonNode;
 import uk.gov.justice.laa.datauserapi.contracts.request.BulkDeactivateFirmUsersRequest;
 import uk.gov.justice.laa.datauserapi.contracts.request.CreateUserAccountRequest;
+import uk.gov.justice.laa.datauserapi.contracts.request.DeactivateUserRequest;
 import uk.gov.justice.laa.datauserapi.contracts.request.DeleteUserRequest;
+import uk.gov.justice.laa.datauserapi.contracts.request.ReactivateUserRequest;
+import uk.gov.justice.laa.datauserapi.contracts.request.UpdateUserDetailsRequest;
 import uk.gov.justice.laa.datauserapi.contracts.response.CommandResult;
 import uk.gov.justice.laa.datauserapi.contracts.response.CreateUserAccountResponse;
 import uk.gov.justice.laa.datauserapi.contracts.response.FirmOfficesResponse;
@@ -23,6 +26,7 @@ import uk.gov.justice.laa.datauserapi.contracts.response.FirmResponse;
 import uk.gov.justice.laa.datauserapi.contracts.response.FirmSearchResponse;
 import uk.gov.justice.laa.datauserapi.contracts.response.UserAccountSummaryPage;
 import uk.gov.justice.laa.datauserapi.contracts.response.UserProfileDetailView;
+import uk.gov.justice.laa.datauserapi.contracts.response.UserView;
 import uk.gov.justice.laa.portal.landingpage.dto.CurrentUserPermissions;
 import uk.gov.justice.laa.portal.landingpage.service.OboTokenService;
 
@@ -147,7 +151,7 @@ public class LiveUserDataApiClient implements UserDataApiClient {
         String token = oboTokenService.acquireOboToken(userAccessToken, userOid);
         var request = userDataApiRestClient.get().uri(builder -> {
             Map<String, String> filters = new HashMap<>();
-            builder.path("/api/v1/queries/user-profiles")
+            builder.path("/api/v1/queries/users")
                 .queryParam("page_number", query.pageNumber())
                 .queryParam("page_size", query.pageSize())
                 .queryParam("sort_by", query.sortBy());
@@ -174,6 +178,23 @@ public class LiveUserDataApiClient implements UserDataApiClient {
                 .body(UserProfileDetailView.class);
     }
 
+    @Override
+    public UserView queryUserAccount(String userAccessToken, String userOid, String correlationId, UUID entraObjectId) {
+        String cid = resolveCorrelationId(correlationId);
+        String token = oboTokenService.acquireOboToken(userAccessToken, userOid);
+        return retrieve(userDataApiRestClient.get().uri("/api/v1/queries/users/{id}", entraObjectId), token, cid)
+                .body(UserView.class);
+    }
+
+    @Override
+    public CommandResult updateUserDetails(String userAccessToken, String userOid, String correlationId,
+                                           UpdateUserDetailsRequest request) {
+        String cid = resolveCorrelationId(correlationId);
+        String token = oboTokenService.acquireOboToken(userAccessToken, userOid);
+        return retrieve(userDataApiRestClient.post().uri("/api/v1/commands/users/update-details").body(request), token, cid)
+                .body(CommandResult.class);
+    }
+
     private void addFilter(UriBuilder builder, Map<String, String> filters, String name, String value) {
         if (value != null && !value.isBlank()) {
             builder.queryParam(name, "{" + name + "}");
@@ -185,17 +206,65 @@ public class LiveUserDataApiClient implements UserDataApiClient {
     public RoleAssignmentContract.Options queryAssignableRoles(String userAccessToken, String userOid, String correlationId, UUID profileId) {
         String cid = resolveCorrelationId(correlationId);
         String token = oboTokenService.acquireOboToken(userAccessToken, userOid);
-        return retrieve(userDataApiRestClient.get().uri("/api/v1/queries/user-profiles/{id}/assignable-roles", profileId), token, cid)
-                .body(RoleAssignmentContract.Options.class);
+        logger.debug("Calling data API GET /queries/user-profiles/{}/assignable-roles: correlationId={}", profileId, cid);
+        try {
+            RoleAssignmentContract.Options options = retrieve(
+                    userDataApiRestClient.get().uri("/api/v1/queries/user-profiles/{id}/assignable-roles", profileId), token, cid)
+                    .body(RoleAssignmentContract.Options.class);
+            logger.debug("Assignable-roles response: correlationId={}, items={}", cid,
+                    options == null ? null : options.items());
+            return options;
+        } catch (RestClientException e) {
+            // Thrown by response-body deserialization when the payload doesn't match
+            // RoleAssignmentContract.Options (e.g. unexpected/missing fields).
+            logger.error("Failed to parse assignable-roles response: correlationId={}, profileId={}, error={}",
+                    cid, profileId, e.toString());
+            throw e;
+        }
     }
 
     @Override
-    public RoleAssignmentContract.Result assignAppRoles(String userAccessToken, String userOid, String correlationId,
-                                                         RoleAssignmentContract.Command command) {
+    public CommandResult assignAppRoles(String userAccessToken, String userOid, String correlationId,
+                                         RoleAssignmentContract.Command command) {
         String cid = resolveCorrelationId(correlationId);
         String token = oboTokenService.acquireOboToken(userAccessToken, userOid);
-        return retrieve(userDataApiRestClient.post().uri("/api/v1/commands/user-profiles/assign-app-roles")
-                .body(command), token, cid).body(RoleAssignmentContract.Result.class);
+        logger.debug("Calling data API POST /commands/user-profiles/assign-app-roles: correlationId={}, userProfileId={}, appRoleIds={}",
+                cid, command.userProfileId(), command.appRoleIds());
+        try {
+            CommandResult result = retrieve(
+                    userDataApiRestClient.post().uri("/api/v1/commands/user-profiles/assign-app-roles").body(command), token, cid)
+                    .body(CommandResult.class);
+            logger.debug("Assign-app-roles response: correlationId={}, success={}, message={}",
+                    cid, result == null ? null : result.success(), result == null ? null : result.message());
+            return result;
+        } catch (RestClientException e) {
+            // Thrown by response-body deserialization when the payload doesn't match CommandResult.
+            logger.error("Failed to parse assign-app-roles response: correlationId={}, profileId={}, appRoleIds={}, error={}",
+                    cid, command.userProfileId(), command.appRoleIds(), e.toString());
+            throw e;
+        }
+    }
+
+    @Override
+    public CommandResult updateAppRoles(String userAccessToken, String userOid, String correlationId,
+                                         RoleAssignmentContract.UpdateCommand command) {
+        String cid = resolveCorrelationId(correlationId);
+        String token = oboTokenService.acquireOboToken(userAccessToken, userOid);
+        logger.debug("Calling data API POST /commands/user-profiles/update-app-roles: correlationId={}, userProfileId={}, appsAndRoles={}",
+                cid, command.userProfileId(), command.appsAndRoles());
+        try {
+            CommandResult result = retrieve(
+                    userDataApiRestClient.post().uri("/api/v1/commands/user-profiles/update-app-roles").body(command), token, cid)
+                    .body(CommandResult.class);
+            logger.debug("Update-app-roles response: correlationId={}, success={}, message={}",
+                    cid, result == null ? null : result.success(), result == null ? null : result.message());
+            return result;
+        } catch (RestClientException e) {
+            // Thrown by response-body deserialization when the payload doesn't match CommandResult.
+            logger.error("Failed to parse update-app-roles response: correlationId={}, profileId={}, appsAndRoles={}, error={}",
+                    cid, command.userProfileId(), command.appsAndRoles(), e.toString());
+            throw e;
+        }
     }
 
     @Override
@@ -310,6 +379,32 @@ public class LiveUserDataApiClient implements UserDataApiClient {
 
         return retrieve(userDataApiRestClient.post()
                 .uri("/api/v1/commands/users/delete")
+                .body(request), oboToken, cid)
+            .body(CommandResult.class);
+    }
+
+    @Override
+    public CommandResult deactivateUser(String userAccessToken, String userOid, String correlationId,
+                                        DeactivateUserRequest request) {
+        String cid = resolveCorrelationId(correlationId);
+        String oboToken = oboTokenService.acquireOboToken(userAccessToken, userOid);
+        logger.debug("Calling data API POST /commands/users/deactivate: correlationId={}", cid);
+
+        return retrieve(userDataApiRestClient.post()
+                .uri("/api/v1/commands/users/deactivate")
+                .body(request), oboToken, cid)
+            .body(CommandResult.class);
+    }
+
+    @Override
+    public CommandResult reactivateUser(String userAccessToken, String userOid, String correlationId,
+                                        ReactivateUserRequest request) {
+        String cid = resolveCorrelationId(correlationId);
+        String oboToken = oboTokenService.acquireOboToken(userAccessToken, userOid);
+        logger.debug("Calling data API POST /commands/users/reactivate: correlationId={}", cid);
+
+        return retrieve(userDataApiRestClient.post()
+                .uri("/api/v1/commands/users/reactivate")
                 .body(request), oboToken, cid)
             .body(CommandResult.class);
     }

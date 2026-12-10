@@ -29,6 +29,12 @@
             }
         </style>
 
+        <div th:if="${roleAssignmentSuccess}" class="govuk-notification-banner govuk-notification-banner--success" role="status">
+            <div class="govuk-notification-banner__content">
+                <p class="govuk-notification-banner__heading" th:text="${roleAssignmentSuccess}"></p>
+            </div>
+        </div>
+
         <div th:if="${errorMessage}">
             <div class="govuk-error-summary" role="alert" aria-labelledby="error-summary-title"
                 aria-describedby="error-summary-description" data-module="govuk-error-summary">
@@ -85,7 +91,7 @@
                 <div class="moj-page-header-actions">
                     <div class="moj-page-header-actions__title" style="display: flex; align-items: center; gap: 1rem;"
                          th:with="statusClass=${userProfileStatusClasses[silasStatus.name()]}">
-                        <h1 class="govuk-heading-xl" th:text="${user.fullName}"></h1>
+                        <h1 class="govuk-heading-xl" th:text="${profile != null ? profile.fullName() : user.fullName}"></h1>
                             <th:block th:if="${silasStatus.name() == 'ACTIVATION_REQUIRED'}">
                                 <span class="govuk-tag govuk-!-font-weight-bold govuk-!-margin-top-1" style="white-space: nowrap; padding-right: 20px;"
                                       th:classappend="${statusClass}" th:text="${silasStatus.getValue()}">ACTIVATION REQUIRED</span>
@@ -192,7 +198,7 @@
                                     <div class="govuk-summary-list__row">
                                         <dt class="govuk-summary-list__key" th:text="${uiLabels.email}">Email</dt>
                                         <dd class="govuk-summary-list__value">
-                                            <span th:text="${user.entraUser.email}"></span>
+                                            <span th:text="${profile != null ? profile.email() : user.entraUser.email}"></span>
                                         </dd>
                                         <dd class="govuk-summary-list__actions">
                                             <a th:if="${showResendVerificationLink}" class="govuk-link"
@@ -297,7 +303,7 @@
                                 <h2 class="govuk-summary-card__title">
                                     Services
                                 </h2>
-                                <ul th:if="${(isAccessGranted or userHasRoles) and canEditUserRoleAssignments and (not externalUser
+                                <ul th:if="${apiRoleAssignmentEnabled != true and (isAccessGranted or userHasRoles) and canEditUserRoleAssignments and (not externalUser
                                         or userDataPermissions == null
                                         or userDataPermissions.allows(T(uk.gov.justice.laa.portal.landingpage.entity.Permission).ASSIGN_EXTERNAL_USER_ROLES)
                                         or userDataPermissions.allows(T(uk.gov.justice.laa.portal.landingpage.entity.Permission).REMOVE_EXTERNAL_USER_ROLES))}"
@@ -311,15 +317,28 @@
                                         </a>
                                     </li>
                                 </ul>
+                                <ul th:if="${showApiRoleAssignment}" class="govuk-summary-card__actions">
+                                    <li class="govuk-summary-card__action">
+                                        <a class="govuk-link" th:href="@{/admin/users/manage/{id}/assign-roles(id=${user.id})}">
+                                            Change<span class="govuk-visually-hidden"> services</span>
+                                        </a>
+                                    </li>
+                                </ul>
                             </div>
                             <div class="govuk-summary-card__content">
-                                <dl class="govuk-summary-list">
+                                <dl class="govuk-summary-list" th:if="${profile == null}">
                                     <div class="govuk-summary-list__row" th:each="role : ${userAppRoles}">
                                         <dt class="govuk-summary-list__key" th:text="${role.app.name}"></dt>
                                         <dd class="govuk-summary-list__value" th:text="${role.name}"></dd>
                                     </div>
                                 </dl>
-                                <div th:if="${#lists.isEmpty(userAppRoles)}" class="govuk-summary-list__row">
+                                <dl class="govuk-summary-list" th:if="${profile != null}">
+                                    <div class="govuk-summary-list__row" th:each="role : ${profile.roles()}">
+                                        <dt class="govuk-summary-list__key" th:text="${role.appName()}"></dt>
+                                        <dd class="govuk-summary-list__value" th:text="${role.name()}"></dd>
+                                    </div>
+                                </dl>
+                                <div th:if="${profile == null ? #lists.isEmpty(userAppRoles) : profile.roles().isEmpty()}" class="govuk-summary-list__row">
                                     <p class="govuk-body">No services are currently assigned to this user</p>
                                 </div>
                             </div>
@@ -345,7 +364,7 @@
                                 </ul>
                             </div>
                             <div class="govuk-summary-card__content">
-                                <div th:if="${!#lists.isEmpty(userOffices)}">
+                                <div th:if="${profile == null and !#lists.isEmpty(userOffices)}">
                                     <table class="govuk-table">
                                         <thead class="govuk-table__head">
                                             <tr class="govuk-table__row">
@@ -363,13 +382,38 @@
                                         </tbody>
                                     </table>
                                 </div>
-                                <div th:if="${#lists.isEmpty(userOffices) and !isAccessGranted}">
-                                    <p class="govuk-body">No offices assigned</p>
+                                <div th:if="${profile != null and !profile.unrestrictedOfficeAccess() and !#lists.isEmpty(profile.offices())}">
+                                    <table class="govuk-table">
+                                        <thead class="govuk-table__head">
+                                            <tr class="govuk-table__row">
+                                                <th scope="col" class="govuk-table__header">Office address</th>
+                                                <th scope="col" class="govuk-table__header" th:text="${uiLabels.officeAccountNumber}">Office account number</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody class="govuk-table__body">
+                                            <tr class="govuk-table__row" th:each="office : ${profile.offices()}">
+                                                <td class="govuk-table__cell">
+                                                    <span th:each="part : ${ {office.addressLine1(), office.addressLine2(), office.addressLine3(), office.city(), office.postCode()} }"
+                                                          th:if="${!#strings.isEmpty(part)}" th:text="${part}" class="govuk-!-display-block"></span>
+                                                </td>
+                                                <td class="govuk-table__cell" th:text="${office.officeId()}"></td>
+                                            </tr>
+                                        </tbody>
+                                    </table>
                                 </div>
-                                <div th:if="${#lists.isEmpty(userOffices) and isAccessGranted and externalUser and user.unrestrictedOfficeAccess}">
+                                <div th:if="${profile != null and profile.unrestrictedOfficeAccess()}">
                                     <p class="govuk-body">Access to All Offices</p>
                                 </div>
-                                <div th:if="${#lists.isEmpty(userOffices) and isAccessGranted and externalUser and !user.unrestrictedOfficeAccess}">
+                                <div th:if="${profile != null and !profile.unrestrictedOfficeAccess() and #lists.isEmpty(profile.offices())}">
+                                    <p class="govuk-body">No offices assigned</p>
+                                </div>
+                                <div th:if="${profile == null and #lists.isEmpty(userOffices) and !isAccessGranted}">
+                                    <p class="govuk-body">No offices assigned</p>
+                                </div>
+                                <div th:if="${profile == null and #lists.isEmpty(userOffices) and isAccessGranted and externalUser and user.unrestrictedOfficeAccess}">
+                                    <p class="govuk-body">Access to All Offices</p>
+                                </div>
+                                <div th:if="${profile == null and #lists.isEmpty(userOffices) and isAccessGranted and externalUser and !user.unrestrictedOfficeAccess}">
                                     <p class="govuk-body">No Office Access</p>
                                 </div>
                             </div>

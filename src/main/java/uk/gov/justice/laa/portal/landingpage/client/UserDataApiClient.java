@@ -2,7 +2,10 @@ package uk.gov.justice.laa.portal.landingpage.client;
 
 import uk.gov.justice.laa.datauserapi.contracts.request.BulkDeactivateFirmUsersRequest;
 import uk.gov.justice.laa.datauserapi.contracts.request.CreateUserAccountRequest;
+import uk.gov.justice.laa.datauserapi.contracts.request.DeactivateUserRequest;
 import uk.gov.justice.laa.datauserapi.contracts.request.DeleteUserRequest;
+import uk.gov.justice.laa.datauserapi.contracts.request.ReactivateUserRequest;
+import uk.gov.justice.laa.datauserapi.contracts.request.UpdateUserDetailsRequest;
 import uk.gov.justice.laa.datauserapi.contracts.response.CommandResult;
 import uk.gov.justice.laa.datauserapi.contracts.response.CreateUserAccountResponse;
 import uk.gov.justice.laa.datauserapi.contracts.response.FirmOfficesResponse;
@@ -11,6 +14,7 @@ import uk.gov.justice.laa.datauserapi.contracts.response.FirmResponse;
 import uk.gov.justice.laa.datauserapi.contracts.response.FirmSearchResponse;
 import uk.gov.justice.laa.datauserapi.contracts.response.UserAccountSummaryPage;
 import uk.gov.justice.laa.datauserapi.contracts.response.UserProfileDetailView;
+import uk.gov.justice.laa.datauserapi.contracts.response.UserView;
 import uk.gov.justice.laa.portal.landingpage.dto.CurrentUserPermissions;
 
 import java.util.UUID;
@@ -45,10 +49,24 @@ public interface UserDataApiClient {
 
     UserProfileDetailView queryUserProfileById(String userAccessToken, String userOid, String correlationId, UUID profileId);
 
+    UserView queryUserAccount(String userAccessToken, String userOid, String correlationId, UUID entraObjectId);
+
+    CommandResult updateUserDetails(String userAccessToken, String userOid, String correlationId,
+                                    UpdateUserDetailsRequest request);
+
     RoleAssignmentContract.Options queryAssignableRoles(String userAccessToken, String userOid, String correlationId, UUID profileId);
 
-    RoleAssignmentContract.Result assignAppRoles(String userAccessToken, String userOid, String correlationId,
-                                                  RoleAssignmentContract.Command command);
+    CommandResult assignAppRoles(String userAccessToken, String userOid, String correlationId,
+                                  RoleAssignmentContract.Command command);
+
+    /**
+     * Calls {@code POST /api/v1/commands/user-profiles/update-app-roles}. Unlike
+     * {@link #assignAppRoles}, this replaces the complete role set for each app listed in the
+     * command — an empty role set removes all roles for that app — while any app omitted from the
+     * command is left untouched.
+     */
+    CommandResult updateAppRoles(String userAccessToken, String userOid, String correlationId,
+                                  RoleAssignmentContract.UpdateCommand command);
 
     /**
      * Calls {@code GET /api/v1/queries/firms}. {@code pageNumber} is zero-indexed.
@@ -116,4 +134,22 @@ public interface UserDataApiClient {
      */
     CommandResult deleteUser(String userAccessToken, String userOid, String correlationId,
                              DeleteUserRequest request);
+
+    /**
+     * Calls {@code POST /api/v1/commands/users/deactivate}. The data API performs the
+     * downstream Entra/tech-services deactivation itself.
+     *
+     * @throws UserDataApiClientException on 4xx or 5xx response
+     */
+    CommandResult deactivateUser(String userAccessToken, String userOid, String correlationId,
+                                 DeactivateUserRequest request);
+
+    /**
+     * Calls {@code POST /api/v1/commands/users/reactivate}. The data API performs the
+     * downstream Entra/tech-services reactivation itself.
+     *
+     * @throws UserDataApiClientException on 4xx or 5xx response
+     */
+    CommandResult reactivateUser(String userAccessToken, String userOid, String correlationId,
+                                 ReactivateUserRequest request);
 }
