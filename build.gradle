@@ -1,12 +1,12 @@
 plugins {
-    id 'uk.gov.justice.service.laa.laa-java-gradle-plugin' version '3.1.3'
-    id 'uk.gov.justice.service.laa.laa-spring-boot-gradle-plugin' version '3.1.4'
+    id 'uk.gov.justice.service.laa.laa-java-gradle-plugin' version '4.1.1'
+    id 'uk.gov.justice.service.laa.laa-spring-boot-gradle-plugin' version '4.1.1'
     id "io.sentry.jvm.gradle" version "6.25.0"
 }
 
 ext {
     springDocVersion = "3.1.1"
-    playwrightVersion = "1.61.0"
+    playwrightVersion = "1.64.0"
     testcontainersVersion = "1.21.4"
     apiGuardianVersion = "1.1.2"
     dataUserApiContractsVersion = "1.0.0-SNAPSHOT"
@@ -78,7 +78,7 @@ ext['logback.version'] = '1.6.5'
 dependencyManagement {
     dependencies {
         // CVE-2026-76183
-        dependencySet(group: 'org.apache.tomcat.embed', version: '11.0.27') {
+        dependencySet(group: 'org.apache.tomcat.embed', version: '11.0.29') {
             entry 'tomcat-embed-core'
             entry 'tomcat-embed-el'
             entry 'tomcat-embed-websocket'
@@ -87,24 +87,36 @@ dependencyManagement {
             entry 'jackson-core'
             entry 'jackson-databind'
         }
-        dependencySet(group: 'com.fasterxml.jackson.core', version: '2.21.8') {
+        dependencySet(group: 'com.fasterxml.jackson.core', version: '2.23.0') {
             entry 'jackson-core'
             entry 'jackson-databind'
         }
         // Snyk: ReDoS fixed in 1.67.0; keep API and context versions aligned.
-        dependencySet(group: 'io.opentelemetry', version: '1.67.0') {
+        dependencySet(group: 'io.opentelemetry', version: '1.68.0') {
             entry 'opentelemetry-api'
             entry 'opentelemetry-context'
         }
         // Snyk: ASM advisories fixed in 9.11.
         dependency 'org.ow2.asm:asm:9.11.1'
-        dependency 'com.google.guava:guava:33.7.2-jre'
+        // CVE-2026-59171: override the version used by the Notify client.
+        dependency 'org.json:json:20260719'
+        dependencySet(group: 'net.minidev', version: '2.6.1') {
+            entry 'json-smart'
+            entry 'accessors-smart'
+        }
+        dependency 'com.google.guava:guava:33.8.0-jre'
         dependency 'org.apache.qpid:proton-j:0.35.0'
-        dependency 'org.postgresql:postgresql:42.7.14'
+        dependency 'org.postgresql:postgresql:42.7.15'
     }
 }
 
 dependencies {
+    constraints {
+        checkstyle 'commons-beanutils:commons-beanutils:1.11.0'
+        checkstyle 'org.codehaus.plexus:plexus-utils:4.2.0'
+        testImplementation 'org.apache.commons:commons-compress:1.28.0'
+        testRuntimeOnly 'org.objenesis:objenesis:3.6'
+    }
 
     // LAA & Gov UK Extensions
     implementation 'uk.gov.justice.service.laa:laa-spring-boot-starter-govuk-dialect'
@@ -121,28 +133,26 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-validation'
     implementation 'org.springframework.boot:spring-boot-starter-actuator'
     implementation 'io.sentry:sentry-spring-boot-4:8.62.0'
-    implementation 'org.slf4j:jcl-over-slf4j:2.0.16'
+    implementation 'org.slf4j:jcl-over-slf4j:2.0.20'
 
     // Thymeleaf Security Integration for Spring Security 6+
     implementation 'org.thymeleaf.extras:thymeleaf-extras-springsecurity6'
 
     // Jackson 3 Dataformat Engine (Upgraded for Spring Boot 4 compatibility)
-    implementation 'tools.jackson.dataformat:jackson-dataformat-csv:3.1.8'
+    implementation 'tools.jackson.dataformat:jackson-dataformat-csv:3.3.0'
 
     // Contracts library
     implementation("uk.gov.justice.laa:laa-data-user-api-contracts:${dataUserApiContractsVersion}") { changing = true }
 
     // Micro-Architectural / Cloud SDKs
-    implementation('com.azure.spring:spring-cloud-azure-starter-active-directory:7.4.0') {
+    implementation('com.azure.spring:spring-cloud-azure-starter-active-directory:7.5.0') {
         exclude group: 'org.springframework.boot', module: 'spring-boot-jackson2'
         exclude group: 'com.fasterxml.jackson.core'
     }
     implementation 'com.azure:azure-identity'
-    implementation 'com.microsoft.graph:microsoft-graph:6.71.0'
+    implementation 'com.microsoft.graph:microsoft-graph:6.74.0'
     implementation 'software.amazon.awssdk:sqs:2.57.8'
-    implementation 'software.amazon.awssdk:ssm:2.54.20'
     implementation 'software.amazon.awssdk:sts:2.54.20'
-    implementation 'io.getunleash:unleash-client-java:9.2.0'
 
     // Resiliency, Execution and Observability
     implementation 'org.springframework.retry:spring-retry:2.0.13'
@@ -160,7 +170,7 @@ dependencies {
     implementation "org.springdoc:springdoc-openapi-starter-webmvc-ui:${springDocVersion}"
     implementation 'org.hibernate.validator:hibernate-validator'
     implementation 'org.apache.httpcomponents.client5:httpclient5'
-    implementation 'org.modelmapper:modelmapper:3.2.6'
+    implementation 'org.modelmapper:modelmapper:3.2.8'
 
     // Tablesaw Data Processing Engine
     implementation 'tech.tablesaw:tablesaw-core:0.44.4'

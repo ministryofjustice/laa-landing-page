@@ -1,6 +1,7 @@
 package uk.gov.justice.laa.portal.landingpage.controller;
 
 import java.io.IOException;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
@@ -23,9 +24,12 @@ import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.modelmapper.ModelMapper;
 import org.springframework.core.MethodParameter;
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClient;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.ui.ConcurrentModel;
 import org.springframework.ui.Model;
@@ -91,17 +95,38 @@ class LoginControllerTest {
     }
 
     @Test
-    void givenEmptyEmail_whenLoginGet_thenReturnsIndexView() {
+    void givenUnauthenticatedUser_thenRedirectsToStart() {
+        ReflectionTestUtils.setField(controller, "unauthenticatedStartPageEnabled", true);
 
         // Arrange
         Model model = new ConcurrentModel();
 
         // Act
-        String viewIndex = controller.index();
+        String viewIndex = controller.index(authentication);
 
         // Assert
-        assertThat(viewIndex).isEqualTo("redirect:/home");
+        assertThat(viewIndex).isEqualTo("redirect:/start");
         assertThat(model.getAttribute("successMessage")).isNull();
+    }
+
+    @Test
+    void givenFeatureFlagStartPageDisabled_thenAnonymousUserRedirectsToHome() {
+        assertThat(controller.index(null)).isEqualTo("redirect:/home");
+        assertThat(controller.index(anonymousAuthentication())).isEqualTo("redirect:/home");
+        assertThat(controller.index(authentication)).isEqualTo("redirect:/home");
+    }
+
+    @Test
+    void givenFeatureFlagStartPageEnabled_thenNullAndAnonymousAuthenticationRedirectToStart() {
+        ReflectionTestUtils.setField(controller, "unauthenticatedStartPageEnabled", true);
+
+        assertThat(controller.index(null)).isEqualTo("redirect:/start");
+        assertThat(controller.index(anonymousAuthentication())).isEqualTo("redirect:/start");
+    }
+
+    private Authentication anonymousAuthentication() {
+        return new AnonymousAuthenticationToken("key", "anonymousUser",
+                List.of(new SimpleGrantedAuthority("ROLE_ANONYMOUS")));
     }
 
     @Test
@@ -119,13 +144,15 @@ class LoginControllerTest {
     }
 
     @Test
-    void givenLogout_whenLoginGet_thenDisplayLogoutOkView() {
+    void givenAuthenticatedUser_thenRedirectsToHome() {
 
         // Arrange
+        ReflectionTestUtils.setField(controller, "unauthenticatedStartPageEnabled", true);
         Model model = new ConcurrentModel();
+        when(authentication.isAuthenticated()).thenReturn(true);
 
         // Act
-        String viewIndex = controller.index();
+        String viewIndex = controller.index(authentication);
 
         // Assert
         assertThat(viewIndex).isEqualTo("redirect:/home");

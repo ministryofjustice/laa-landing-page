@@ -34,9 +34,11 @@ import uk.gov.justice.laa.portal.landingpage.service.FirmService;
 import uk.gov.justice.laa.portal.landingpage.service.LoginService;
 import uk.gov.justice.laa.portal.landingpage.service.TechServicesClient;
 import uk.gov.justice.laa.portal.landingpage.service.UserAccountStatusService;
+import uk.gov.justice.laa.portal.landingpage.service.UserDeletionApiService;
 import uk.gov.justice.laa.portal.landingpage.service.UserReactivationRequestService;
 import uk.gov.justice.laa.portal.landingpage.service.UserService;
 import uk.gov.justice.laa.portal.landingpage.techservices.TechServicesApiResponse;
+import uk.gov.justice.laa.portal.landingpage.utils.StatusTagClassUtil;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -175,7 +177,8 @@ class ReinviteUserSecurityTest {
                     mock(AuditExportService.class), mock(FirmService.class), mock(AuthenticatedUser.class),
                     techServicesClientMock, mock(UserAccountStatusService.class),
                     mock(ExternalUserPollingService.class), mock(EntraUserRepository.class),
-                    mock(UserReactivationRequestService.class), mock(UiLabelsProperties.class));
+                    mock(UserReactivationRequestService.class), mock(UiLabelsProperties.class),
+                    new StatusTagClassUtil(), mock(UserDeletionApiService.class));
         }
 
         @Bean

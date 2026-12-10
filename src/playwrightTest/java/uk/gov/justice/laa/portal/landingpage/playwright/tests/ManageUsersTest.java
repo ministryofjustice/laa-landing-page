@@ -5,7 +5,6 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Stream;
 
-import com.microsoft.playwright.BrowserContext;
 import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -18,7 +17,6 @@ import uk.gov.justice.laa.portal.landingpage.playwright.common.ReactivationMatri
 import uk.gov.justice.laa.portal.landingpage.playwright.common.ReactivationMatrixArgumentsProvider.ReactivationMatrixCase;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -769,10 +767,13 @@ public class ManageUsersTest extends BaseFrontEndTest {
     @DisplayName("Verify External User Manager can Manage Access for incomplete users (Single Role App)")
     public void verifyExternalUserManagerIncompleteUsersSkipRoleSelectionForSingleRoleApp() {
         String userName = "Playwright ExternalUserIncompleteTwo";
+        String userEmail = "externaluser-incomplete2@playwrighttest.com";
         final List<String> services = List.of("Test LAA App One");
 
         ManageUsersPage manageUsersPage = loginAndGetManageUsersPage(TestUser.EXTERNAL_USER_MANAGER);
 
+        manageUsersPage.searchForUser(userEmail);
+        page.waitForLoadState(LoadState.DOMCONTENTLOADED);
         openExternalUser(manageUsersPage, userName);
         assertTrue(page.locator(".govuk-button:has-text('Manage Access')").isVisible());
 
@@ -790,7 +791,9 @@ public class ManageUsersTest extends BaseFrontEndTest {
         page.waitForLoadState(LoadState.DOMCONTENTLOADED);
         assertAccessUpdated();
 
-        loginAndGetManageUsersPage(TestUser.EXTERNAL_USER_MANAGER);
+        manageUsersPage = loginAndGetManageUsersPage(TestUser.EXTERNAL_USER_MANAGER);
+        manageUsersPage.searchForUser(userEmail);
+        page.waitForLoadState(LoadState.DOMCONTENTLOADED);
         openExternalUser(manageUsersPage, userName);
 
         tags = page.locator(".govuk-tag")
@@ -1167,6 +1170,78 @@ public class ManageUsersTest extends BaseFrontEndTest {
                         .isVisible(),
                 "Delegated office should be displayed against the user"
         );
+    }
+
+    @Test
+    @DisplayName("Firm User Manager can delegate firm access to a newly created multi-firm user")
+    void delegateFirmAccessToNewMultiFirmUserAsFirmAdmin() {
+        final List<String> services = List.of(
+                "Test LAA App Four"
+        );
+
+        final List<String> roles = List.of(
+                "Test LAA App Four Role One Access"
+        );
+
+        final List<String> offices = List.of(
+                "THREE"
+        );
+
+        // Global Admin creates the multi-firm user
+        ManageUsersPage manageUsersPage =
+                loginAndGetManageUsersPage(TestUser.GLOBAL_ADMIN);
+
+        final String email =
+                manageUsersPage.createMultiFirmProviderUserWithoutFirm();
+
+        manageUsersPage.clickAndConfirmSignOut();
+
+        // Firm User Manager delegates access
+        manageUsersPage =
+                loginAndGetManageUsersPage(TestUser.FIRM_USER_MANAGER);
+
+        manageUsersPage.delegateFirmAccessAsFirmUserManager(
+                email,
+                services,
+                roles,
+                offices
+        );
+
+        assertThat(
+                page.locator(".govuk-panel__title")
+                        .filter(new Locator.FilterOptions()
+                                .setHasText("Setup complete"))
+        ).isVisible();
+
+        assertThat(
+                page.locator(".govuk-panel__body")
+                        .filter(new Locator.FilterOptions()
+                                .setHasText("access and permissions have been added"))
+        ).isVisible();
+
+        manageUsersPage.clickGoBackToManageUsers();
+        page.waitForLoadState(LoadState.DOMCONTENTLOADED);
+
+        assertTrue(
+                manageUsersPage.searchAndVerifyUser(email),
+                "Multi-firm user should appear after firm access has been delegated"
+        );
+
+        manageUsersPage.clickUserLink(email);
+        page.waitForLoadState(LoadState.DOMCONTENTLOADED);
+
+        manageUsersPage.assertMultiFirmAccess("Yes");
+
+        manageUsersPage.clickServicesTab();
+        manageUsersPage.verifySelectedUserServices(roles);
+
+        manageUsersPage.clickOfficesTab();
+
+        assertThat(
+                page.locator(".govuk-summary-card")
+                        .filter(new Locator.FilterOptions()
+                                .setHasText("Automation Office 1, City1, 12345"))
+        ).isVisible();
     }
 
     @Test
@@ -3352,4 +3427,111 @@ public class ManageUsersTest extends BaseFrontEndTest {
         );
     }
 
+    @Test
+    @DisplayName("User can still create a new user after editing an existing user's details")
+    void createUserAfterEditingExistingUser() {
+        final String userToEdit = "playwright-informationassurance@playwrighttest.com";
+
+        ManageUsersPage manageUsersPage = loginAndGetManageUsersPage(TestUser.GLOBAL_ADMIN);
+
+        // Precondition: Create User is available before any edit
+        manageUsersPage.assertCreateUserVisible();
+
+        // Edit an existing user (same journey as editUserAndVerify)
+        manageUsersPage.searchForUser(userToEdit);
+        manageUsersPage.clickFirstUserLink();
+        page.waitForLoadState(LoadState.DOMCONTENTLOADED);
+        assertTrue(page.url().contains("/admin/users/manage/"));
+
+        manageUsersPage.clickServicesTab();
+        manageUsersPage.clickChangeLink();
+        manageUsersPage.clickContinueFirmSelectPage();
+
+        List<String> roles = List.of(
+                TestRole.INTERNAL_USER_MANAGER.roleName,
+                TestRole.EXTERNAL_USER_MANAGER.roleName,
+                TestRole.EXTERNAL_USER_VIEWER.roleName
+        );
+        manageUsersPage.checkSelectedRoles(roles);
+        manageUsersPage.clickContinueUserDetails();
+        manageUsersPage.clickConfirmButton();
+        page.waitForLoadState(LoadState.DOMCONTENTLOADED);
+
+        assertThat(page.locator(".govuk-panel__title")
+                .filter(new Locator.FilterOptions().setHasText("Access and permissions updated")))
+                .isVisible();
+
+        manageUsersPage.clickGoBackToManageUsers();
+        page.waitForLoadState(LoadState.DOMCONTENTLOADED);
+
+        // Same session: Create User must still work after the edit
+        manageUsersPage.assertCreateUserVisible();
+
+        manageUsersPage.clickCreateUser();
+        page.waitForURL("**/admin/user/create/details**");
+
+        final String email = manageUsersPage.fillInUserDetails(true);
+        manageUsersPage.selectMultiFirmAccess(false);
+        manageUsersPage.searchAndSelectFirmByCode("90001");
+        manageUsersPage.clickContinueFirmSelectPage();
+        manageUsersPage.clickConfirmNewUserButton();
+        manageUsersPage.clickGoBackToManageUsers();
+
+        assertTrue(manageUsersPage.searchAndVerifyUser(email),
+                "New user should be created after editing an existing user");
+    }
+
+    @Test
+    @DisplayName("User can still create a new user after editing an existing user's first name")
+    void createUserAfterEditingExistingUserFirstName() {
+        final String userToEdit = "automationchrismarrontest1122334455@outlook.com";
+
+        ManageUsersPage manageUsersPage = loginAndGetManageUsersPage(TestUser.GLOBAL_ADMIN);
+
+        // Precondition: Create User is available before any edit
+        manageUsersPage.assertCreateUserVisible();
+
+        // Open the existing user
+        manageUsersPage.searchForUser(userToEdit);
+        manageUsersPage.clickFirstUserLink();
+        page.waitForLoadState(LoadState.DOMCONTENTLOADED);
+        assertTrue(page.url().contains("/admin/users/manage/"));
+
+        // Edit the user's first name by appending EDITED
+        manageUsersPage.clickEditUserLink();
+        manageUsersPage.verifyEditUserDetailsPageVisible();
+
+        final String originalFirstName = page.locator("#firstName").inputValue();
+        final String updatedFirstName = originalFirstName + "EDITED";
+
+        manageUsersPage.enterFirstName(updatedFirstName);
+        manageUsersPage.clickUpdateUser();
+        page.waitForLoadState(LoadState.DOMCONTENTLOADED);
+
+        // Verify the success banner
+        assertThat(page.locator(".moj-alert--success")
+                .filter(new Locator.FilterOptions().setHasText("user details have been updated")))
+                .isVisible();
+        assertThat(page.locator(".moj-alert--success .moj-alert__content p"))
+                .containsText(updatedFirstName);
+
+        manageUsersPage.clickGoBackToManageUsers();
+        page.waitForLoadState(LoadState.DOMCONTENTLOADED);
+
+        // Same session: Create User must still work after the edit
+        manageUsersPage.assertCreateUserVisible();
+
+        manageUsersPage.clickCreateUser();
+        page.waitForURL("**/admin/user/create/details**");
+
+        final String email = manageUsersPage.fillInUserDetails(true);
+        manageUsersPage.selectMultiFirmAccess(false);
+        manageUsersPage.searchAndSelectFirmByCode("90001");
+        manageUsersPage.clickContinueFirmSelectPage();
+        manageUsersPage.clickConfirmNewUserButton();
+        manageUsersPage.clickGoBackToManageUsers();
+
+        assertTrue(manageUsersPage.searchAndVerifyUser(email),
+                "New user should be created after editing an existing user's first name");
+    }
 }

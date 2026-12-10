@@ -4,7 +4,9 @@ import java.util.Set;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClient;
 import org.springframework.security.oauth2.client.annotation.RegisteredOAuth2AuthorizedClient;
@@ -38,13 +40,23 @@ public class LoginController {
     private final LoginService loginService;
     private final UserService userService;
 
+    @Value("${feature.flag.unauthenticated-landing-page:false}")
+    private boolean unauthenticatedStartPageEnabled;
+
     public LoginController(LoginService loginService, UserService userService) {
         this.loginService = loginService;
         this.userService = userService;
     }
 
     @GetMapping("/")
-    public String index() {
+    public String index(Authentication authentication) {
+        boolean isUnauthenticated = authentication == null || !authentication.isAuthenticated()
+                || authentication instanceof AnonymousAuthenticationToken;
+
+        if (isUnauthenticated && unauthenticatedStartPageEnabled) {
+            return "redirect:/start";
+        }
+
         return "redirect:/home";
     }
 
@@ -98,6 +110,8 @@ public class LoginController {
                             .getUserPermissionsByUserId(userSessionData.getUser().getId());
                     isAdmin = permissions.contains(Permission.VIEW_EXTERNAL_USER)
                             || permissions.contains(Permission.VIEW_INTERNAL_USER);
+                    model.addAttribute("canViewExternalUsers", permissions.contains(Permission.VIEW_EXTERNAL_USER));
+                    model.addAttribute("canViewInternalUsers", permissions.contains(Permission.VIEW_INTERNAL_USER));
                     canViewAuditTable = permissions.contains(Permission.VIEW_AUDIT_TABLE);
                     // Check if user has SiLAS Administration role
                     EntraUser currentUser = loginService.getCurrentEntraUser(authentication);

@@ -23,7 +23,11 @@ spec:
       securityContext:
         runAsUser: 10000
         runAsNonRoot: true
+        fsGroup: 10000
       automountServiceAccountToken: false # Prevents the default service account token from being mounted, which is a security best practice when using IRSA
+      volumes:
+        - name: tmp
+          emptyDir: {}
       containers:
         - name: laa-landing-page
           image: ${REGISTRY}/${REPOSITORY}:${IMAGE_TAG}
@@ -37,6 +41,9 @@ spec:
               drop: ["ALL"]
             seccompProfile:
               type: RuntimeDefault
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
           ports:
             - containerPort: 8080
           resources:
@@ -130,6 +137,8 @@ spec:
                 secretKeyRef:
                   name: laa-landing-page-base-url-k8s
                   key: BASE_URL
+            - name: EXTERNAL_IDENTITY_SERVICE_LINK
+              value: "${EXTERNAL_IDENTITY_SERVICE_LINK}"
             - name: BASE_API_URI
               valueFrom:
                 secretKeyRef:
@@ -231,12 +240,6 @@ spec:
               value: "${USER_DATA_API_DEBUG_ENABLED}"
             - name: USER_DATA_API_USER_REQUEST_TOKEN_ENABLED
               value: "${USER_DATA_API_USER_REQUEST_TOKEN_ENABLED}"
-            - name: UNLEASH_ENABLED
-              value: "${UNLEASH_ENABLED}"
-            - name: UNLEASH_URL
-              value: "${UNLEASH_URL}"
-            - name: UNLEASH_API_KEY
-              value: "${UNLEASH_API_KEY}"
             - name: SENTRY_ENVIRONMENT
               value: "${SENTRY_ENVIRONMENT}"
             - name: SENTRY_ENABLED
@@ -307,6 +310,18 @@ spec:
               value: "${FEATURE_FLAG_DELEGATE_USER_ACTIVATION}"
             - name: FEATURE_FLAG_FIRM_DIRECTORY_DATA_API
               value: "${FEATURE_FLAG_FIRM_DIRECTORY_DATA_API}"
+            - name: FEATURE_FLAG_CURRENT_USER_PERMISSIONS
+              value: "${FEATURE_FLAG_CURRENT_USER_PERMISSIONS}"
+            - name: FEATURE_FLAG_UNAUTHENTICATED_LANDING_PAGE_ENABLED
+              value: "${FEATURE_FLAG_UNAUTHENTICATED_LANDING_PAGE_ENABLED}"
+            - name: FEATURE_FLAG_MANAGE_USERS_DATA_API
+              value: "${FEATURE_FLAG_MANAGE_USERS_DATA_API}"
+            - name: FEATURE_FLAG_MANAGE_USERS_ASSIGN_ROLES_DATA_API
+              value: "${FEATURE_FLAG_MANAGE_USERS_ASSIGN_ROLES_DATA_API}"
+            - name: FEATURE_FLAG_CREATE_USER_DATA_API
+              value: "${FEATURE_FLAG_CREATE_USER_DATA_API}"
+            - name: FEATURE_FLAG_USER_DELETE_DATA_API
+              value: "${FEATURE_FLAG_USER_DELETE_DATA_API}"
             - name: SPRING_SESSION_JDBC_ENABLED
               value: "${SPRING_SESSION_JDBC_ENABLED}"
             - name: APP_MEANS_AND_MATCH_UI1_NAME

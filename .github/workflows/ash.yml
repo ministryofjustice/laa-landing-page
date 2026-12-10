@@ -3,24 +3,54 @@ name: ASH Scan
 permissions:
   actions: read
   contents: read
-  security-events: write
 
 on:
   push:
     branches: [ main ]
   pull_request:
     branches: [ main ]
-    types: [ opened, reopened, synchronize, edited ]
+    types: [ opened, reopened, synchronize ]
   schedule:
     - cron: '20 03 * * 6'
   workflow_dispatch:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
+  changes:
+    name: Detect ASH changes
+    if: ${{ github.event_name == 'pull_request' && github.actor != 'dependabot[bot]' }}
+    runs-on: ubuntu-latest
+    outputs:
+      scan: ${{ steps.changes.outputs.scan }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Detect Markdown-only changes
+        id: changes
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if git cat-file -e "$BASE_SHA:.github/scripts/ash_scan_required.py"; then
+            git show "$BASE_SHA:.github/scripts/ash_scan_required.py" > "$RUNNER_TEMP/ash_scan_required.py"
+            scan=$(python3 "$RUNNER_TEMP/ash_scan_required.py" "$BASE_SHA")
+            echo "scan=$scan" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::ASH change detector unavailable on the base commit; running the scan."
+            echo "scan=true" >> "$GITHUB_OUTPUT"
+          fi
+
   ash:
     # Skip for Dependabot PRs - SAST on a GitHub Actions version bump adds little, and
     # the SARIF upload is not permitted for Dependabot. Scheduled/push runs cover main.
-    if: ${{ github.actor != 'dependabot[bot]' }}
-    uses: awslabs/automated-security-helper/.github/workflows/run-ash-security-scan.yml@v3
+    needs: changes
+    if: ${{ !cancelled() && github.actor != 'dependabot[bot]' && (github.event_name != 'pull_request' || needs.changes.result != 'success' || needs.changes.outputs.scan != 'false') }}
+    uses: awslabs/automated-security-helper/.github/workflows/run-ash-security-scan.yml@f356ca77388a4c58bcf25d904a21121ab8872a66 # v3.8.0
     permissions:
       actions: read # Required for CodeQL action API access during SARIF upload in the called workflow
       contents: read # Required to read the repository contents in order to scan them with ASH
@@ -28,15 +58,10 @@ jobs:
       pull-requests: write # Required for writing comments with scan results to pull requests
       security-events: write # Required for collection of SARIF code scanning results for GitHub Advanced Security checks
     with:
-      ash-version: v3
       # local mode avoids ASH building its container image, which pulls from public.ecr.aws and gets 429s
       ash-mode: local
       config: .ash/ash.yaml
-      # NOTE: currently a no-op upstream - run-ash-security-scan.yml evaluates
-      # `inputs.fail-on-findings == 'true'`, a boolean-vs-string compare that is
-      # always false, so ASH always runs with --no-fail-on-findings. The
-      # check-ash-findings job below is the real gate. Left set to true for intent
-      # and in case upstream fixes the comparison.
+      # The required check below also verifies the results and scanner status.
       fail-on-findings: true
       collect-junit-xml-report: false
       collect-sarif-report: false
@@ -50,12 +75,13 @@ jobs:
   check-ash-findings:
     name: Check ASH Findings
     runs-on: ubuntu-latest
-    needs: ash
-    # always() so a failed (not skipped) ash job is still gated; drop out for Dependabot
-    # PRs where ash is skipped and no results artifact exists.
-    if: ${{ always() && github.actor != 'dependabot[bot]' }}
+    needs: [ash, changes]
+    # Run after scan failures, but skip Dependabot and Markdown-only PRs.
+    if: ${{ always() && !cancelled() && github.actor != 'dependabot[bot]' && (github.event_name != 'pull_request' || needs.changes.result != 'success' || needs.changes.outputs.scan != 'false') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -64,120 +90,16 @@ jobs:
 
       - name: Verify ASH findings
         shell: bash
-        run: |
-          set -euo pipefail
-
-          output_dir="${{ github.workspace }}/.ash/ash_output"
-          results_json="$output_dir/ash_aggregated_results.json"
-
-          echo "ASH output files:"
-          find "$output_dir" -maxdepth 2 -type f 2>/dev/null | sort || true
-          echo
-
-          # Fail closed: no machine-readable results means the scan did not
-          # complete, and the pipeline must not pass silently.
-          if [ ! -f "$results_json" ]; then
-            echo "::error::ASH did not produce $results_json - failing closed."
-            exit 1
-          fi
-
-          # The severity gate is configured in .ash/ash.yaml
-          # (global_settings.severity_threshold). ASH's own "actionable" count is
-          # the number of findings at or above that threshold, so gate on it
-          # directly rather than re-deriving severity ranking here.
-          actionable=$(jq -r '.metadata.summary_stats.actionable // 0' "$results_json")
-          total=$(jq -r '.metadata.summary_stats.total // 0' "$results_json")
-
-          echo "Findings by severity (after suppressions):"
-          jq -r '(.metadata.summary_stats.severity_counts // {})
-                 | to_entries[] | "  \(.key): \(.value)"' "$results_json"
-          echo "Total findings: $total"
-          echo "Actionable findings (at or above configured threshold): $actionable"
-          echo
-
-          # A scanner that errored or is missing its dependencies leaves a
-          # coverage gap - treat that as a failure, not a pass. Local mode reports the
-          # disabled cdk-nag/cfn-nag as MISSING, so only the scanners enabled in
-          # .ash/ash.yaml must have PASSED; any other scanner only fails on ERROR.
-          broken=$(jq -r --argjson req '["checkov","grype","opengrep","syft"]' '
-                    [ (.scanner_results // {}) as $s
-                      | ($req[] as $k | ($s[$k].status // "ABSENT") as $st
-                         | select($st != "PASSED") | "\($k) (\($st))"),
-                        ($s | to_entries[]
-                         | select(.value.status == "ERROR" and ((.key as $k | $req | index($k)) | not))
-                         | "\(.key) (ERROR)") ] | join(", ")' "$results_json")
-
-          rc=0
-
-          if [ "$actionable" -gt 0 ]; then
-            echo "::error::ASH reported $actionable actionable finding(s) at or above the configured severity threshold."
-            echo "Scanners with actionable findings:"
-            jq -r '.scanner_results // {}
-                   | to_entries[]
-                   | select((.value.actionable_finding_count // 0) > 0)
-                   | "  \(.key): \(.value.actionable_finding_count)"' "$results_json"
-            rc=1
-          fi
-
-          if [ -n "$broken" ]; then
-            echo "::error::ASH scanner(s) did not run cleanly: $broken"
-            rc=1
-          fi
-
-          if [ "$rc" -eq 0 ]; then
-            echo "✅ No actionable ASH findings; all enabled scanners executed."
-          fi
-
-          exit "$rc"
-
-  syft-image-scan:
-    name: Syft Image Scan
-    runs-on: ubuntu-latest
-    needs: check-ash-findings
-    permissions:
-      contents: read
-      security-events: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Set up JDK
-        uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v5
-        with:
-          distribution: 'corretto'
-          java-version: '25'
-
-      - name: Build JAR
-        run: ./gradlew build
         env:
-          GITHUB_ACTOR: ${{ secrets.GITHUB_ACTOR }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
-          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
-          SENTRY_ENVIRONMENT: ${{ vars.ENV_NAME }}
-
-      - name: Build Docker image
-        run: docker build -t laa-landing-page:scan .
-
-      - name: Generate Syft SBOM
-        uses: anchore/sbom-action@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c # v0.24.3
-        with:
-          image: laa-landing-page:scan
-          format: syft-json
-          output-file: 'syft-image-sbom.json'
-          artifact-name: 'syft-image-sbom'
-
-      - name: Generate Syft SPDX SBOM
-        uses: anchore/sbom-action@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c # v0.24.3
-        with:
-          image: laa-landing-page:scan
-          format: spdx-json
-          output-file: 'syft-image-spdx.json'
-          artifact-name: 'syft-image-sbom-spdx'
+          ASH_RESULT: ${{ needs.ash.result }}
+        run: |
+          bash .github/scripts/check_ash_findings.sh \
+            "$GITHUB_WORKSPACE/.ash/ash_output/ash_aggregated_results.json" "$ASH_RESULT"
 
   upload-sarif:
     name: Upload ASH SARIF
     needs: ash
-    if: ${{ github.actor != 'dependabot[bot]' && github.event_name != 'pull_request' }}
+    if: ${{ always() && !cancelled() && needs.ash.result != 'skipped' && github.actor != 'dependabot[bot]' && github.event_name != 'pull_request' }}
     runs-on: ubuntu-latest
     permissions:
       actions: read
@@ -191,7 +113,7 @@ jobs:
           path: .ash/ash_output
 
       - name: Upload ASH SARIF file
-        uses: github/codeql-action/upload-sarif@9b3254085494b55a0f7c4c2b3d2d52cc712ce370 # v4.39.1
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           sarif_file: .ash/ash_output/reports/ash.sarif
           wait-for-processing: true

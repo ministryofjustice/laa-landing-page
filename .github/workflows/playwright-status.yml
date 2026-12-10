@@ -4,6 +4,19 @@ name: SiLAS Playwright Automation
 on:
   pull_request:
     types: [opened, reopened, synchronize]
+    paths:
+      - 'src/**'
+      - 'build.gradle'
+      - 'settings.gradle'
+      - 'gradle/**'
+      - 'gradlew'
+      - 'Dockerfile'
+      - 'docker-compose*.yml'
+      - 'compose/**'
+      - 'config/**'
+      - 'database/**'
+      - '.github/workflows/playwright-status.yml'
+      - '.github/scripts/zap_playwright_report.py'
   workflow_dispatch:
 
 # Keep the browser-test job read-only. Only the separate PR-comment job
@@ -11,6 +24,10 @@ on:
 permissions:
   contents: read
   packages: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   playwright_tests:
@@ -22,9 +39,11 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up JDK
-        uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v5
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v5
         with:
           distribution: temurin
           java-version: '25'

@@ -1,0 +1,58 @@
+name: Image SBOM
+
+on:
+  workflow_run:
+    workflows: ["Deploy Dev"]
+    types: [completed]
+
+permissions:
+  contents: read
+
+jobs:
+  syft-image-scan:
+    name: Syft Image Scan
+    if: ${{ github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    environment: development
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Assume Cloud Platform role
+        uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5 # v6.3.1
+        with:
+          role-to-assume: ${{ secrets.ECR_ROLE_TO_ASSUME }}
+          aws-region: ${{ vars.ECR_REGION }}
+
+      - name: Login to container repository
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@7290e214a610b32bc0eef81748948b6d466a8783 # v2
+
+      - name: Pull deployed image
+        id: image
+        env:
+          IMAGE: ${{ steps.login-ecr.outputs.registry }}/${{ vars.ECR_REPOSITORY }}:${{ github.event.workflow_run.head_sha }}
+        run: |
+          docker pull "$IMAGE"
+          digest=$(docker image inspect --format '{{index .RepoDigests 0}}' "$IMAGE")
+          if [[ "$digest" != *@sha256:* ]]; then
+            echo "::error::Could not determine the deployed image digest"
+            exit 1
+          fi
+          echo "ref=$digest" >> "$GITHUB_OUTPUT"
+
+      - name: Generate Syft SBOM
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          image: ${{ steps.image.outputs.ref }}
+          format: syft-json
+          output-file: 'syft-image-sbom.json'
+          artifact-name: 'syft-image-sbom'
+
+      - name: Generate Syft SPDX SBOM
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          image: ${{ steps.image.outputs.ref }}
+          format: spdx-json
+          output-file: 'syft-image-spdx.json'
+          artifact-name: 'syft-image-sbom-spdx'

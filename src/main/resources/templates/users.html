@@ -66,7 +66,9 @@
                                     Create a new user
                                 </button>
 
-                                <button th:if="${allowViewReactivationRequests}" type="button" class="govuk-button govuk-button--secondary"
+                                <button th:if="${allowViewReactivationRequests and (userDataPermissions == null
+                                        or userDataPermissions.allows(T(uk.gov.justice.laa.portal.landingpage.entity.Permission).VIEW_EXTERNAL_USER))}"
+                                        type="button" class="govuk-button govuk-button--secondary"
                                     data-module="govuk-button" data-govuk-button-init=""
                                     onclick="location.href='/admin/users/reactivation-requests';">
                                     Reactivation requests
@@ -838,10 +840,13 @@
 
                     <tbody class="govuk-table__body">
                         <tr class="govuk-table__row" th:each="user : ${users}">
-                            <td class="govuk-table__cell" style="word-wrap: break-word; overflow-wrap: break-word;">
-                                <a class="govuk-link"
+                            <td class="govuk-table__cell" style="word-wrap: break-word; overflow-wrap: break-word;"
+                                th:with="showProfileLink=${userDataPermissions == null or (#strings.trim(user.userType) != 'EXTERNAL')
+                                    or userDataPermissions.allows(T(uk.gov.justice.laa.portal.landingpage.entity.Permission).VIEW_EXTERNAL_USER)}">
+                                <a class="govuk-link" th:if="${showProfileLink}"
                                     th:href="@{/admin/users/manage/{id}(id=${user.id}, hasFilters=${hasFilters})}"
                                     th:text="${user.fullName}"></a>
+                                <span th:unless="${showProfileLink}" th:text="${user.fullName}"></span>
                             </td>
                             <td class="govuk-table__cell" style="word-wrap: break-word; overflow-wrap: break-word;"
                                 th:text="${user.firmName() != null ? user.firmName() : ''}"></td>
@@ -857,29 +862,40 @@
                                     <span th:case="*" th:text="${user.userType}"></span>
                                 </span>
                             </td>
-                            <td class="govuk-table__cell">
+                            <td class="govuk-table__cell"
+                                th:with="statusClass=${userProfileStatusClasses[user.silasStatus().name()]}">
                                 <th:block th:if="${user.silasStatus().name() == 'NO_FIRMS_LINKED'}">
-                                    <span class="govuk-tag govuk-tag--grey" style="white-space: nowrap; padding-right: 20px;" th:text="${user.silasStatus().getValue()}">
+                                    <span class="govuk-tag" style="white-space: nowrap; padding-right: 20px;"
+                                          th:classappend="${statusClass}"
+                                          th:text="${user.silasStatus().getValue()}">
                                         No Firms Linked
                                     </span>
                                 </th:block>
                                 <th:block th:if="${user.silasStatus().name() == 'COMPLETE'}">
-                                    <span class="govuk-tag govuk-tag--green" style="white-space: nowrap; padding-right: 20px;" th:text="${user.silasStatus().getValue()}">
+                                    <span class="govuk-tag" style="white-space: nowrap; padding-right: 20px;"
+                                          th:classappend="${statusClass}"
+                                          th:text="${user.silasStatus().getValue()}">
                                         Complete
                                     </span>
                                 </th:block>
                                 <th:block th:if="${user.silasStatus().name() == 'ACTIVATION_REQUIRED'}">
-                                    <span class="govuk-tag govuk-tag--blue" style="white-space: nowrap; padding-right: 20px;" th:text="${user.silasStatus().getValue()}">
+                                    <span class="govuk-tag" style="white-space: nowrap; padding-right: 20px;"
+                                          th:classappend="${statusClass}"
+                                          th:text="${user.silasStatus().getValue()}">
                                         Activation Required
                                     </span>
                                 </th:block>
                                 <th:block th:if="${user.silasStatus().name() == 'NO_ACCESS_ASSIGNED'}">
-                                    <span class="govuk-tag govuk-tag--orange" style="white-space: nowrap; padding-right: 20px;" th:text="${user.silasStatus().getValue()}">
+                                    <span class="govuk-tag" style="white-space: nowrap; padding-right: 20px;"
+                                          th:classappend="${statusClass}"
+                                          th:text="${user.silasStatus().getValue()}">
                                         No Access Assigned
                                     </span>
                                 </th:block>
                                 <th:block th:if="${user.silasStatus().name() == 'UNKNOWN'}">
-                                    <span class="govuk-tag govuk-tag--grey" style="white-space: nowrap; padding-right: 20px;" th:text="${user.silasStatus().getValue()}">
+                                    <span class="govuk-tag" style="white-space: nowrap; padding-right: 20px;"
+                                          th:classappend="${statusClass}"
+                                          th:text="${user.silasStatus().getValue()}">
                                         Unknown
                                     </span>
                                 </th:block>

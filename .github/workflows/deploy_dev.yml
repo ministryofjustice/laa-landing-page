@@ -7,33 +7,28 @@ on:
 
 permissions:
   contents: read
-  id-token: write
-  actions: read
-  security-events: write
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  vulnerability-scan:
-    uses: ./.github/workflows/snyk.yml
-    secrets:
-      SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
-      SNYK_ORG_ID: ${{ secrets.SNYK_ORG_ID }}
-      SNYK_SLACK_WEBHOOK_URL: ${{ secrets.SNYK_SLACK_WEBHOOK_URL }}
-  ecr:
-    needs: vulnerability-scan
+  build:
+    if: ${{ github.actor != 'dependabot[bot]' }}
     runs-on: ubuntu-latest
-    environment: development
+    environment:
+      name: development
+      deployment: false
     permissions:
-      id-token: write # This is required for requesting the JWT
-      contents: read # This is required for actions/checkout
+      contents: read
+      packages: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up JDK
-        uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v5
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v5
         with:
           distribution: 'corretto'
           java-version: '25'
@@ -47,14 +42,56 @@ jobs:
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
           SENTRY_ENVIRONMENT: ${{ vars.ENV_NAME }}
 
+      - name: Upload JAR
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dev-build-jar
+          path: build/libs/laa-landing-page.jar
+          if-no-files-found: error
+          compression-level: 0
+          overwrite: true
+          retention-days: 15
+
+  vulnerability-scan:
+    needs: build
+    permissions:
+      contents: read
+      actions: read
+      packages: read
+      security-events: write
+    uses: $/.github/workflows/snyk.yml
+    with:
+      use_prebuilt_jar: true
+    secrets:
+      SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
+      SNYK_ORG_ID: ${{ secrets.SNYK_ORG_ID }}
+      SNYK_SLACK_WEBHOOK_URL: ${{ secrets.SNYK_SLACK_WEBHOOK_URL }}
+  ecr:
+    needs: vulnerability-scan
+    runs-on: ubuntu-latest
+    environment: development
+    permissions:
+      id-token: write # This is required for requesting the JWT
+      contents: read # This is required for actions/checkout
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download JAR
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dev-build-jar
+          path: build/libs
+
       # Assume role in Cloud Platform
-      - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+      - uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5 # v6.3.1
         with:
           role-to-assume: ${{ secrets.ECR_ROLE_TO_ASSUME }}
           aws-region: ${{ vars.ECR_REGION }}
 
       # Login to container repository
-      - uses: aws-actions/amazon-ecr-login@03f1aad4c6c7ffd436567f42f9384779290529bd # v2
+      - uses: aws-actions/amazon-ecr-login@7290e214a610b32bc0eef81748948b6d466a8783 # v2
         id: login-ecr
 
       - name: Configure kubectl
@@ -94,15 +131,13 @@ jobs:
           cat deployments/templates/deployment.yml | envsubst > deployments/deployment.yml
           cat deployments/templates/service.yml | envsubst > deployments/service.yml
           cat deployments/templates/servicemonitor.yml | envsubst > deployments/servicemonitor.yml
-          cat deployments/templates/unleash-deployment.yml | envsubst > deployments/unleash-deployment.yml
-          cat deployments/templates/unleash-service.yml | envsubst > deployments/unleash-service.yml
-          envsubst '$NAMESPACE,$INGRESS_CLASS_NAME,$UNLEASH_HOST' < deployments/templates/unleash-ingress.yml > deployments/unleash-ingress.yml
           mkdir -p deployments-migrate
           cat deployments/templates/migrate-job.yml | envsubst > deployments-migrate/migrate-job.yml
         env:
           SENTRY_SAMPLE_RATE: ${{ vars.SENTRY_SAMPLE_RATE }}
           SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
           BASE_URL_HOMEPAGE: ${{ secrets.BASE_URL_HOMEPAGE }}
+          EXTERNAL_IDENTITY_SERVICE_LINK: ${{ vars.EXTERNAL_IDENTITY_SERVICE_LINK }}
           JWT_URL: ${{ secrets.JWT_URL }}
           SPRING_PROFILE: ${{ vars.SPRING_PROFILE }}
           LOG_LEVEL: ${{ vars.LOG_LEVEL || 'INFO' }}
@@ -161,10 +196,6 @@ jobs:
           USER_DATA_API_CALLS_ENABLED: ${{ vars.USER_DATA_API_CALLS_ENABLED || 'false' }}
           USER_DATA_API_DEBUG_ENABLED: ${{ vars.USER_DATA_API_DEBUG_ENABLED || 'false' }}
           USER_DATA_API_USER_REQUEST_TOKEN_ENABLED: ${{ vars.USER_DATA_API_USER_REQUEST_TOKEN_ENABLED || 'false' }}
-          UNLEASH_ENABLED: ${{ vars.UNLEASH_ENABLED || 'false' }}
-          UNLEASH_URL: ${{ vars.UNLEASH_URL || 'NONE' }}
-          UNLEASH_API_KEY: ${{ secrets.UNLEASH_API_KEY || 'NONE' }}
-          UNLEASH_HOST: ${{ vars.UNLEASH_HOST || 'NONE' }}
           SENTRY_ENVIRONMENT: ${{ vars.ENV_NAME }}
           SENTRY_ENABLED: ${{ vars.SENTRY_ENABLED }}
           CCMS_APP_ENTRA_OBJECT_ID: ${{ secrets.CCMS_APP_ENTRA_OBJECT_ID || 'NONE' }}
@@ -200,6 +231,12 @@ jobs:
           FEATURE_FLAG_EDIT_USER_DETAILS: ${{ vars.FEATURE_FLAG_EDIT_USER_DETAILS || 'true' }}
           FEATURE_FLAG_DELEGATE_USER_ACTIVATION: ${{ vars.FEATURE_FLAG_DELEGATE_USER_ACTIVATION || 'true' }}
           FEATURE_FLAG_FIRM_DIRECTORY_DATA_API: ${{ vars.FEATURE_FLAG_FIRM_DIRECTORY_DATA_API || 'false' }}
+          FEATURE_FLAG_CURRENT_USER_PERMISSIONS: ${{ vars.FEATURE_FLAG_CURRENT_USER_PERMISSIONS || 'false' }}
+          FEATURE_FLAG_UNAUTHENTICATED_LANDING_PAGE_ENABLED: ${{ vars.FEATURE_FLAG_UNAUTHENTICATED_LANDING_PAGE_ENABLED || 'false' }}
+          FEATURE_FLAG_MANAGE_USERS_DATA_API: ${{ vars.FEATURE_FLAG_MANAGE_USERS_DATA_API || 'false' }}
+          FEATURE_FLAG_MANAGE_USERS_ASSIGN_ROLES_DATA_API: ${{ vars.FEATURE_FLAG_MANAGE_USERS_ASSIGN_ROLES_DATA_API || 'false' }}
+          FEATURE_FLAG_CREATE_USER_DATA_API: ${{ vars.FEATURE_FLAG_CREATE_USER_DATA_API || 'false' }}
+          FEATURE_FLAG_USER_DELETE_DATA_API: ${{ vars.FEATURE_FLAG_USER_DELETE_DATA_API || 'false' }}
           SPRING_SESSION_JDBC_ENABLED: ${{ vars.SPRING_SESSION_JDBC_ENABLED || 'false' }}
           NOTIFICATION_DELEGATE_FIRM_ACCESS_TEMPLATE_ID : ${{ vars.NOTIFICATION_DELEGATE_FIRM_ACCESS_TEMPLATE_ID || 'NONE' }}
           NOTIFICATION_REVOKE_FIRM_ACCESS_TEMPLATE_ID : ${{ vars.NOTIFICATION_REVOKE_FIRM_ACCESS_TEMPLATE_ID || 'NONE' }}
@@ -245,6 +282,12 @@ jobs:
       - name: Wait for new deployment to finish
         run: |
           kubectl -n ${KUBE_NAMESPACE} rollout status deployment laa-landing-page --timeout=7m
+        env:
+          KUBE_NAMESPACE: ${{ secrets.KUBE_NAMESPACE }}
+
+      - name: Remove legacy Unleash resources
+        run: |
+          kubectl -n "$KUBE_NAMESPACE" delete deployment/unleash service/unleash ingress/unleash-ingress --ignore-not-found
         env:
           KUBE_NAMESPACE: ${{ secrets.KUBE_NAMESPACE }}
 

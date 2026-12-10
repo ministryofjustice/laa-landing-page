@@ -5,11 +5,13 @@ import java.util.HashMap;
 import java.util.Map;
 
 import jakarta.servlet.DispatcherType;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.session.autoconfigure.SessionTimeout;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
 import org.springframework.core.env.Environment;
+import org.springframework.http.HttpMethod;
 import org.springframework.jdbc.core.JdbcOperations;
 import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
@@ -30,6 +32,7 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
+import org.springframework.security.web.csrf.CsrfFilter;
 import org.springframework.security.web.header.writers.StaticHeadersWriter;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.security.web.util.matcher.AnyRequestMatcher;
@@ -55,14 +58,20 @@ public class SecurityConfig {
     private final Environment environment;
     private final UserDisabledFilter userDisabledFilter;
     private final FirmDisabledFilter firmDisabledFilter;
+    private final CustomAuthenticationSuccessHandler customAuthenticationSuccessHandler;
+
+    @Value("${feature.flag.manage-users.data-api:false}")
+    private boolean manageUsersDataApiEnabled;
 
     public SecurityConfig(AuthzOidcUserDetailsService authzOidcUserDetailsService, CustomLogoutHandler logoutHandler, Environment environment,
-                          UserDisabledFilter userDisabledFilter, FirmDisabledFilter firmDisabledFilter) {
+                          UserDisabledFilter userDisabledFilter, FirmDisabledFilter firmDisabledFilter,
+                         CustomAuthenticationSuccessHandler customAuthenticationSuccessHandler) {
         this.authzOidcUserDetailsService = authzOidcUserDetailsService;
         this.logoutHandler = logoutHandler;
         this.environment = environment;
         this.userDisabledFilter = userDisabledFilter;
         this.firmDisabledFilter = firmDisabledFilter;
+        this.customAuthenticationSuccessHandler = customAuthenticationSuccessHandler;
     }
 
     @Bean
@@ -138,9 +147,17 @@ public class SecurityConfig {
             ClientRegistrationRepository clientRegistrationRepository) throws Exception {
         http.csrf(csrf -> csrf
                 .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
-        ).addFilterAfter(userDisabledFilter, OAuth2LoginAuthenticationFilter.class)
+        ).addFilterAfter(new CsrfCookieFilter(), CsrfFilter.class)
+                .addFilterAfter(userDisabledFilter, OAuth2LoginAuthenticationFilter.class)
                 .addFilterAfter(firmDisabledFilter, UserDisabledFilter.class)
-                .authorizeHttpRequests((authorize) -> authorize
+                .authorizeHttpRequests((authorize) -> {
+                    if (manageUsersDataApiEnabled) {
+                        authorize.requestMatchers(HttpMethod.GET, "/admin/users/manage/{id}")
+                                .authenticated()
+                                .requestMatchers(HttpMethod.HEAD, "/admin/users/manage/{id}")
+                                .authenticated();
+                    }
+                }).authorizeHttpRequests(authorize -> authorize
                 .dispatcherTypeMatchers(DispatcherType.FORWARD).permitAll()
                 .requestMatchers("/api/pda/**").hasAnyAuthority(Permission.ADMIN_PERMISSIONS)
                 .requestMatchers("/admin/users/**", "/pda/**")
@@ -149,7 +166,8 @@ public class SecurityConfig {
                 .hasAnyAuthority(Permission.ADMIN_PERMISSIONS)
                 .requestMatchers("/admin/multi-firm/user/**")
                 .hasAnyAuthority(Permission.DELEGATE_FIRM_ACCESS_PERMISSIONS)
-                .requestMatchers("/", "/login", "/logout-success", "/cookies", "/accessibility", "/css/**", "/js/**", "/assets/**", "/actuator/health", "/playwright/login", "/error")
+                .requestMatchers("/", "/login", "/logout-success", "/cookies", "/accessibility", "/start",
+                        "/help", "/css/**", "/js/**", "/assets/**", "/actuator/health", "/playwright/login", "/error")
                 .permitAll()
                 .requestMatchers("/actuator/**")
                 .access((auth, context) -> {
@@ -171,7 +189,7 @@ public class SecurityConfig {
                         .authorizationRequestResolver(authorizationRequestResolver(clientRegistrationRepository))
                 )
                 .loginPage("/oauth2/authorization/azure")
-                .defaultSuccessUrl("/home", true)
+                .successHandler(customAuthenticationSuccessHandler)
                 .permitAll()
         ).logout(logout -> logout
                 .logoutRequestMatcher(PathPatternRequestMatcher.withDefaults().matcher("/logout"))
