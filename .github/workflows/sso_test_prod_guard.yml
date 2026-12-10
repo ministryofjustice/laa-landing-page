@@ -38,7 +38,7 @@ jobs:
         run: |
           failed=0
           for file in .github/workflows/deploy_sso_test_*.yml deployments-sso-test/templates/*.yml; do
-            if grep -n -i -E 'environment: *production|\bprd\b|deploy_prd|promote_to_prod|snyk_prd' "$file"; then
+            if grep -n -i -E 'environment: *production|name: *production|\bprd\b|deploy_prd|promote_to_prod|snyk_prd' "$file"; then
               echo "::error file=$file::The SSO test app must not reference production"
               failed=1
             fi

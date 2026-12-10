@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oauth2Client;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oidcLogin;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.forwardedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -107,6 +108,13 @@ class TokenControllerTest {
         mockMvc.perform(get("/").with(signedInAs(OTHER_OID)))
                 .andExpect(status().isForbidden())
                 .andExpect(forwardedUrl("/access-denied"));
+    }
+
+    @Test
+    void csrfFailureReturnsForbiddenWithoutForwardingToTheUserPage() throws Exception {
+        mockMvc.perform(post("/logout").with(signedInAs(TestTokens.OID)))
+                .andExpect(status().isForbidden())
+                .andExpect(forwardedUrl(null));
     }
 
     @Test

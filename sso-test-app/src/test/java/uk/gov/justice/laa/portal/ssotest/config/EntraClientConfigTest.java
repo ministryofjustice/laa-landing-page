@@ -53,7 +53,8 @@ class EntraClientConfigTest {
 
         assertThat(plain.getAdditionalParameters()).containsEntry("prompt", "login").doesNotContainKey("max_age");
         assertThat(reauth.getAdditionalParameters()).containsEntry("prompt", "login").containsEntry("max_age", "0");
-        assertThat(plain.getAuthorizationRequestUri()).contains("prompt=login");
+        assertThat(plain.getAuthorizationRequestUri()).contains("prompt=login").doesNotContain("max_age");
+        assertThat(reauth.getAuthorizationRequestUri()).contains("prompt=login").contains("max_age=0");
     }
 
     private static MockHttpServletRequest request(boolean reauth) {

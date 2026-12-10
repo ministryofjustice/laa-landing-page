@@ -6,7 +6,10 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
+import org.springframework.security.oauth2.client.web.HttpSessionOAuth2AuthorizedClientRepository;
+import org.springframework.security.oauth2.client.web.OAuth2AuthorizedClientRepository;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.csrf.CsrfException;
 import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter;
 
 /**
@@ -24,6 +27,15 @@ public class SecurityConfig {
         return new OidAllowlistAuthorizationManager(properties.allowedOidSet());
     }
 
+    /**
+     * Keeps authorized clients (and so the access token) in the user's own session. The default is an
+     * application-wide in-memory store keyed by user, so a second sign-in would replace the first session's token.
+     */
+    @Bean
+    public OAuth2AuthorizedClientRepository authorizedClientRepository() {
+        return new HttpSessionOAuth2AuthorizedClientRepository();
+    }
+
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http, ClientRegistrationRepository clients,
                                                    OidAllowlistAuthorizationManager allowlist) throws Exception {
@@ -37,7 +49,10 @@ public class SecurityConfig {
                 .exceptionHandling(exceptions -> exceptions
                         .accessDeniedHandler((request, response, exception) -> {
                             response.setStatus(HttpStatus.FORBIDDEN.value());
-                            request.getRequestDispatcher("/access-denied").forward(request, response);
+                            // A CSRF failure (for example logout after the session expired) has no signed-in user to show
+                            if (!(exception instanceof CsrfException)) {
+                                request.getRequestDispatcher("/access-denied").forward(request, response);
+                            }
                         }))
                 .headers(headers -> headers
                         .contentSecurityPolicy(csp -> csp.policyDirectives(CONTENT_SECURITY_POLICY))
