@@ -41,6 +41,7 @@
     <!-- Google Analytics / GTM -->
     <th:block
             th:if="${googleAnalyticsPropertyId != null and googleAnalyticsPropertyId != '' and googleAnalyticsPropertyId != 'NONE'}">
+        <script async th:src="@{'https://www.googletagmanager.com/gtag/js?id=' + ${googleAnalyticsPropertyId}}"></script>
         <script th:inline="javascript">
             window.dataLayer = window.dataLayer || [];
             const uuidPattern = /\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?=\/|\?|$)/gi;
