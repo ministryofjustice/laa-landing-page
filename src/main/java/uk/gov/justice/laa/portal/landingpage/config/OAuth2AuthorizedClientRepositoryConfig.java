@@ -6,6 +6,7 @@ import org.springframework.security.oauth2.client.web.HttpSessionOAuth2Authorize
 import org.springframework.security.oauth2.client.web.OAuth2AuthorizedClientRepository;
 
 @Configuration
+@SuppressWarnings("checkstyle:AbbreviationAsWordInName")
 public class OAuth2AuthorizedClientRepositoryConfig {
 
     @Bean
@@ -13,4 +14,3 @@ public class OAuth2AuthorizedClientRepositoryConfig {
         return new HttpSessionOAuth2AuthorizedClientRepository();
     }
 }
-

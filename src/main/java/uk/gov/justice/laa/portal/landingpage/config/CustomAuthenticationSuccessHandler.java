@@ -19,8 +19,8 @@ import uk.gov.justice.laa.portal.landingpage.service.LoginService;
  * Custom OAuth2 authentication success handler that records the last successful SiLAS login
  * timestamp immediately after successful OAuth2 authentication.
  *
- * The handler delegates to LoginService.recordSuccessfulLogin() which applies eligibility
- * checks before recording the timestamp.
+ * <p>The handler delegates to LoginService.recordSuccessfulLogin() which applies eligibility
+ * checks before recording the timestamp.</p>
  */
 @Component
 @Slf4j
@@ -53,6 +53,12 @@ public class CustomAuthenticationSuccessHandler implements AuthenticationSuccess
                     oauthToken.getAuthorizedClientRegistrationId(), oauthToken, request);
             if (authorizedClient != null) {
                 session.setAttribute("accessToken", authorizedClient.getAccessToken().getTokenValue());
+
+                if (Boolean.TRUE.equals(session.getAttribute(
+                        StepUpAuthenticationFilter.STEP_UP_CHALLENGE_PENDING))) {
+                    session.removeAttribute(StepUpAuthenticationFilter.STEP_UP_CHALLENGE_PENDING);
+                    session.setAttribute(StepUpAuthenticationFilter.STEP_UP_ATTEMPTED, Boolean.TRUE);
+                }
             }
         }
 

@@ -66,6 +66,12 @@ public class SecurityConfig {
     @Value("${feature.flag.manage-users.data-api:false}")
     private boolean manageUsersDataApiEnabled;
 
+    @Value("${spring.security.oauth2.client.registration.azure.scope:openid,profile,email}")
+    private String azureScopes;
+
+    @Value("${step-up.resource.scope:}")
+    private String stepUpResourceScope;
+
     public SecurityConfig(AuthzOidcUserDetailsService authzOidcUserDetailsService, CustomLogoutHandler logoutHandler, Environment environment,
                           UserDisabledFilter userDisabledFilter, FirmDisabledFilter firmDisabledFilter,
                          CustomAuthenticationSuccessHandler customAuthenticationSuccessHandler, StepUpAuthenticationFilter stepUpAuthenticationFilter) {
@@ -104,6 +110,15 @@ public class SecurityConfig {
                     Object stepUpClaims = session.getAttribute(StepUpAuthenticationFilter.STEP_UP_CLAIMS);
                     if (stepUpClaims instanceof String claims) {
                         additionalParameters.put("claims", claims);
+                    }
+
+                    if (Boolean.TRUE.equals(session.getAttribute(
+                            StepUpAuthenticationFilter.STEP_UP_CHALLENGE_PENDING))
+                            && stepUpResourceScope != null
+                            && !stepUpResourceScope.isBlank()) {
+                        String scopes = azureScopes.replace(',', ' ').trim();
+                        additionalParameters.put("scope",
+                                scopes + " " + stepUpResourceScope.trim());
                     }
                 }
             }

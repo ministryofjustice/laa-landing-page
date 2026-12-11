@@ -87,4 +87,58 @@ class StepUpAuthenticationFilterTest {
         filter.doFilter(request, response, chain);
         verify(response).sendRedirect("/oauth2/authorization/azure");
     }
+
+    @Test
+    void protectsEncodedSilasAdministrationPath() {
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        when(request.getRequestURI()).thenReturn("/admin/silas%2Dadministration/app/123");
+        assertTrue(filter.requiresStepUp(request));
+    }
+
+    @Test
+    void protectsEncodedBulkDisableConfirmationPath() {
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        when(request.getRequestURI()).thenReturn("/admin/firmDirectory/firm-123/conf%69rmation");
+        assertTrue(filter.requiresStepUp(request));
+    }
+
+    @Test
+    void pendingChallengeDoesNotTriggerFailedAuthentication() throws Exception {
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        HttpServletResponse response = mock(HttpServletResponse.class);
+        HttpSession session = mock(HttpSession.class);
+        FilterChain chain = mock(FilterChain.class);
+
+        when(request.getRequestURI()).thenReturn("/admin/silas-administration");
+        when(request.getSession(false)).thenReturn(session);
+        when(request.getSession(true)).thenReturn(session);
+        when(session.getAttribute(StepUpAuthenticationFilter.STEP_UP_CHALLENGE_PENDING))
+                .thenReturn(Boolean.TRUE);
+
+        filter.doFilter(request, response, chain);
+
+        verify(response).sendRedirect("/oauth2/authorization/azure");
+        verify(session, org.mockito.Mockito.never())
+                .removeAttribute(StepUpAuthenticationFilter.STEP_UP_CLAIMS);
+    }
+
+    @Test
+    void postReorderCheckAnswersContinuesAtGetReorderPage() throws Exception {
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        HttpServletResponse response = mock(HttpServletResponse.class);
+        HttpSession session = mock(HttpSession.class);
+        FilterChain chain = mock(FilterChain.class);
+
+        when(request.getMethod()).thenReturn("POST");
+        when(request.getRequestURI())
+                .thenReturn("/admin/silas-administration/apps/reorder/check-answers");
+        when(request.getSession(false)).thenReturn(null);
+        when(request.getSession(true)).thenReturn(session);
+
+        filter.doFilter(request, response, chain);
+
+        verify(session).setAttribute(
+                StepUpAuthenticationFilter.STEP_UP_RETURN_TO,
+                "/admin/silas-administration/apps/reorder");
+    }
 }

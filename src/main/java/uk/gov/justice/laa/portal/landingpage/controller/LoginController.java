@@ -180,8 +180,11 @@ public class LoginController {
     }
 
     @GetMapping("/step-up-failed")
-    public String stepUpFailed() {
-        return "redirect:/?message=step-up-failed";
+    public String stepUpFailed(Model model) {
+        model.addAttribute("stepUpFailureTitle", "We could not confirm your identity");
+        model.addAttribute("stepUpFailureMessage",
+                "The additional authentication challenge was not completed. You have not been authorised to continue.");
+        return "step-up-failed";
     }
 
 }

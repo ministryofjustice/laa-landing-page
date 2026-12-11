@@ -1,5 +1,6 @@
 package uk.gov.justice.laa.portal.landingpage.config;
 
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -19,7 +20,8 @@ public class StepUpAuthenticationConfig {
     }
 
     @Bean
-    public AcrsContextChecker acrsContextChecker(JwtDecoder jwtDecoder) {
+    public AcrsContextChecker acrsContextChecker(
+            @Qualifier("stepUpJwtDecoder") JwtDecoder jwtDecoder) {
         return new AcrsContextChecker(jwtDecoder);
     }
 
