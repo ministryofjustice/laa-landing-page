@@ -22,6 +22,7 @@ import uk.gov.justice.laa.portal.landingpage.repository.EntraUserRepository;
 import uk.gov.justice.laa.portal.landingpage.repository.FirmRepository;
 import uk.gov.justice.laa.portal.landingpage.repository.OfficeRepository;
 
+import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
@@ -178,6 +179,12 @@ public class ClaimEnrichmentService {
             }
 
             ClaimEnrichmentResponse.ResponseData responseData = getResponseData(entraUser, userRoles, officeIds, externalFirms, profileId, legacyUserId, cccdAgfsAccountsClaim);
+
+            try {
+                entraUserRepository.updateLastLoggedInToSilas(entraUser.getId(), LocalDateTime.now());
+            } catch (Exception ex) {
+                log.error("Could not update user {}'s login timestamp during claim enrichment. Error: {}", entraUser.getId(), ex.getMessage());
+            }
 
             return ClaimEnrichmentResponse.builder()
                     .success(true)
