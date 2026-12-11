@@ -407,7 +407,8 @@ class CurrentUserPermissionsMvcTest {
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.setSession(session);
         HttpServletResponse response = new MockHttpServletResponse();
-        new CustomAuthenticationSuccessHandler(loginService).onAuthenticationSuccess(request, response, authentication);
+        new CustomAuthenticationSuccessHandler(loginService, authorizedClients)
+                .onAuthenticationSuccess(request, response, authentication);
     }
 
     private OAuth2AuthenticationToken authenticate(String subject) {
