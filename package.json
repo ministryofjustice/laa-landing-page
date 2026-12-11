@@ -6,6 +6,6 @@
     },
     "dependencies": {
         "pa11y": "10.0.0",
-        "puppeteer": "25.17.0"
+        "puppeteer": "25.18.1"
     }
 }
