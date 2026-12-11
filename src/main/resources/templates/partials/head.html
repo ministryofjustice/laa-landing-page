@@ -38,32 +38,25 @@
         Your legal aid services - GOV.UK
     </title>
 
-    <!-- Google Analytics -->
+    <!-- Google Analytics / GTM -->
     <th:block
             th:if="${googleAnalyticsPropertyId != null and googleAnalyticsPropertyId != '' and googleAnalyticsPropertyId != 'NONE'}">
         <script async th:src="@{'https://www.googletagmanager.com/gtag/js?id=' + ${googleAnalyticsPropertyId}}"></script>
         <script th:inline="javascript">
             window.dataLayer = window.dataLayer || [];
-            function gtag(){dataLayer.push(arguments);}
-            gtag('js', new Date());
             const uuidPattern = /\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?=\/|\?|$)/gi;
             const safePath = window.location.pathname
                 .replace(/\?.*$/, '')
                 .replace(uuidPattern, '/{ID}');
             const safeLocation = window.location.origin + safePath;
-            const safeReferrer = document.referrer ? document.referrer.replace(uuidPattern, '/{ID}') : '';
+            const safeReferrer = document.referrer
+                ? document.referrer.replace(uuidPattern, '/{ID}') : '';
 
-            gtag('config', /*[[${googleAnalyticsPropertyId}]]*/, {
-                cookie_domain: window.location.hostname,
-                page_location: safeLocation,
-                page_referrer: safeReferrer,
-                page_title: safePath,
-                send_page_view: false
-            });
-            gtag('event', 'page_view', {
-                page_location: safeLocation,
-                page_referrer: safeReferrer,
-                page_title: safePath
+            dataLayer.push({
+                ga_page_location: safeLocation,
+                ga_page_referrer: safeReferrer,
+                ga_page_title: safePath,
+                ga_cookie_domain: window.location.hostname
             });
         </script>
     </th:block>
