@@ -183,7 +183,7 @@ public class GlobalControllerAdvice {
      * This typically occurs when the access token has expired or is invalid.
      *
      * @param ex the ClientAuthorizationRequiredException
-     * @return a redirect to the OAuth2 authorization endpoint
+     * @return a redirect to the reauthentication page
      */
     @ExceptionHandler(ClientAuthorizationRequiredException.class)
     public RedirectView handleClientAuthorizationRequired(ClientAuthorizationRequiredException ex) {

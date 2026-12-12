@@ -22,10 +22,13 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RestController;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -79,6 +82,11 @@ class SecurityConfigTest {
         public String help() {
             return "help";
         }
+
+        @GetMapping("/reauthenticate/{id}")
+        public String reauthenticate(@PathVariable String id) {
+            return "sign-in-" + id;
+        }
     }
 
     @TestConfiguration
@@ -123,7 +131,7 @@ class SecurityConfigTest {
     @Test
     @WithMockUser(username = "test-user", roles = "USER")
     void securityHeaders() throws Exception {
-        MvcResult mvcResult = mockMvc.perform(get("/")).andReturn();
+        MvcResult mvcResult = mockMvc.perform(get("/start")).andExpect(status().isOk()).andReturn();
         assertThat(mvcResult.getResponse().getCookie("XSRF-TOKEN")).isNotNull();
         String sts = mvcResult.getResponse().getHeader("Strict-Transport-Security");
         String csp = mvcResult.getResponse().getHeader("Content-Security-Policy");
@@ -136,6 +144,7 @@ class SecurityConfigTest {
                 + " img-src 'self' data: https://www.googletagmanager.com;"
                 + " connect-src 'self' https://*.google-analytics.com;"
                 + " font-src 'self';"
+                + " form-action 'self';"
                 + " object-src 'none';"
                 + " frame-src 'none';"
                 + " frame-ancestors 'none';");
@@ -145,9 +154,11 @@ class SecurityConfigTest {
 
     @Test
     void startPageIsAccessibleWithoutAuthentication() throws Exception {
-        mockMvc.perform(get("/start"))
+        MvcResult result = mockMvc.perform(get("/start"))
                 .andExpect(status().isOk())
-                .andExpect(content().string("start"));
+                .andExpect(content().string("start"))
+                .andReturn();
+        assertThat(result.getResponse().getHeader("Content-Security-Policy")).contains("form-action 'self';");
     }
 
     @Test
@@ -155,6 +166,17 @@ class SecurityConfigTest {
         mockMvc.perform(get("/help"))
                 .andExpect(status().isOk())
                 .andExpect(content().string("help"));
+    }
+
+    @Test
+    void protectedFormRequestsLeadToPublicSignInPage() throws Exception {
+        mockMvc.perform(get("/secure"))
+                .andExpect(redirectedUrl("/reauthenticate/azure"));
+        mockMvc.perform(post("/secure").with(csrf()))
+                .andExpect(redirectedUrl("/reauthenticate/azure"));
+        mockMvc.perform(get("/reauthenticate/azure"))
+                .andExpect(status().isOk())
+                .andExpect(content().string("sign-in-azure"));
     }
 
     /*

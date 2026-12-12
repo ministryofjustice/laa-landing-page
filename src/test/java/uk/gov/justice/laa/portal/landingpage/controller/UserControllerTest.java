@@ -9753,7 +9753,7 @@ class UserControllerTest {
             RedirectView result = userController.handleClientAuthorizationRequired(
                     new ClientAuthorizationRequiredException("azure"));
 
-            assertThat(result.getUrl()).isEqualTo("/oauth2/authorization/azure");
+            assertThat(result.getUrl()).isEqualTo("/reauthenticate/azure");
         }
     }
 }

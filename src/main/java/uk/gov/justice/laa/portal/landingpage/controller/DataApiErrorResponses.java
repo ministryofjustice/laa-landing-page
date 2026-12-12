@@ -7,6 +7,7 @@ import org.springframework.security.oauth2.client.ClientAuthorizationRequiredExc
 import org.springframework.web.servlet.ModelAndView;
 import org.springframework.web.servlet.view.RedirectView;
 import uk.gov.justice.laa.portal.landingpage.client.UserDataApiClientException;
+import uk.gov.justice.laa.portal.landingpage.config.Reauthentication;
 
 /**
  * Maps laa-data-user-api failures to user-facing responses so every data API journey behaves the same.
@@ -26,7 +27,7 @@ final class DataApiErrorResponses {
     static RedirectView reauthenticate(ClientAuthorizationRequiredException ex) {
         log.warn("OAuth2 authorization required for client: {}. Redirecting to re-authenticate.",
                 ex.getClientRegistrationId());
-        return new RedirectView("/oauth2/authorization/" + ex.getClientRegistrationId());
+        return new RedirectView(Reauthentication.path(ex.getClientRegistrationId()), true);
     }
 
     /**
