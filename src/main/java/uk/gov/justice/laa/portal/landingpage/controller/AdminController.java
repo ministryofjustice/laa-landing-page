@@ -146,6 +146,8 @@ public class AdminController {
         model.addAttribute("userTypeFilter", userTypeFilter);
         model.addAttribute("canTriggerAppSync", Boolean.parseBoolean(syncAppsFromEntra)
                 && accessControlService.authenticatedUserHasPermission(Permission.TRIGGER_LAA_APP_SYNC));
+        model.addAttribute("canManageSilasAnnouncements",
+                accessControlService.authenticatedUserHasPermission(Permission.MANAGE_SILAS_ANNOUNCEMENTS));
         session.setAttribute("appFilter", appFilter);
 
         // Get distinct app names for filter dropdown
@@ -196,6 +198,8 @@ public class AdminController {
         model.addAttribute("roles", roles);
         model.addAttribute("canTriggerAppSync", Boolean.parseBoolean(syncAppsFromEntra)
                 && accessControlService.authenticatedUserHasPermission(Permission.TRIGGER_LAA_APP_SYNC));
+        model.addAttribute("canManageSilasAnnouncements",
+                accessControlService.authenticatedUserHasPermission(Permission.MANAGE_SILAS_ANNOUNCEMENTS));
         model.addAttribute("appSyncSuccessful", appSyncSuccessful);
 
         model.addAttribute("appNames", apps.stream()

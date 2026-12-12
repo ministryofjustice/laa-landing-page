@@ -88,15 +88,16 @@ class GlobalExceptionHandlerTest {
         MethodArgumentNotValidException exception = mock(MethodArgumentNotValidException.class);
 
         // Act
-        ResponseEntity<ClaimEnrichmentResponse> response =
-                exceptionHandler.handleValidationExceptions(exception);
+        ResponseEntity<?> response =
+                exceptionHandler.handleValidationExceptions(exception, new MockHttpServletRequest());
 
         // Assert
         assertNotNull(response);
         assertEquals(400, response.getStatusCode().value());
-        assertFalse(response.getBody().isSuccess());
+        ClaimEnrichmentResponse body = (ClaimEnrichmentResponse) response.getBody();
+        assertFalse(body.isSuccess());
 
-        assertEquals("Invalid request", response.getBody().getMessage());
+        assertEquals("Invalid request", body.getMessage());
     }
 
     @Test
@@ -143,13 +144,14 @@ class GlobalExceptionHandlerTest {
         request.addHeader("Accept", "application/json"); // Make it an API request
 
         // Act
-        ResponseEntity<ClaimEnrichmentResponse> response = exceptionHandler.handleGenericException(exception, request);
+        ResponseEntity<?> response = exceptionHandler.handleGenericException(exception, request);
 
         // Assert
         assertNotNull(response);
         assertEquals(500, response.getStatusCode().value());
-        assertFalse(response.getBody().isSuccess());
-        assertEquals(errorMessage, response.getBody().getMessage());
+        ClaimEnrichmentResponse body = (ClaimEnrichmentResponse) response.getBody();
+        assertFalse(body.isSuccess());
+        assertEquals(errorMessage, body.getMessage());
     }
 
     @Test
@@ -247,13 +249,14 @@ class GlobalExceptionHandlerTest {
         request.addHeader("Content-Type", "application/json"); // API request via Content-Type
 
         // Act
-        ResponseEntity<ClaimEnrichmentResponse> response = exceptionHandler.handleGenericException(exception, request);
+        ResponseEntity<?> response = exceptionHandler.handleGenericException(exception, request);
 
         // Assert
         assertNotNull(response);
         assertEquals(500, response.getStatusCode().value());
-        assertFalse(response.getBody().isSuccess());
-        assertEquals(errorMessage, response.getBody().getMessage());
+        ClaimEnrichmentResponse body = (ClaimEnrichmentResponse) response.getBody();
+        assertFalse(body.isSuccess());
+        assertEquals(errorMessage, body.getMessage());
     }
 
     @Test
@@ -265,13 +268,14 @@ class GlobalExceptionHandlerTest {
         request.setRequestURI("/api/claim/enrich"); // API request via URI
 
         // Act
-        ResponseEntity<ClaimEnrichmentResponse> response = exceptionHandler.handleGenericException(exception, request);
+        ResponseEntity<?> response = exceptionHandler.handleGenericException(exception, request);
 
         // Assert
         assertNotNull(response);
         assertEquals(500, response.getStatusCode().value());
-        assertFalse(response.getBody().isSuccess());
-        assertEquals(errorMessage, response.getBody().getMessage());
+        ClaimEnrichmentResponse body = (ClaimEnrichmentResponse) response.getBody();
+        assertFalse(body.isSuccess());
+        assertEquals(errorMessage, body.getMessage());
     }
 
     @Test
@@ -340,13 +344,14 @@ class GlobalExceptionHandlerTest {
         request.addHeader("Content-Type", "application/json");
 
         // Act
-        ResponseEntity<ClaimEnrichmentResponse> response =
+        ResponseEntity<?> response =
                 exceptionHandler.handleMalformedJson(exception, request);
 
         // Assert
         assertNotNull(response);
         assertEquals(400, response.getStatusCode().value());
-        assertFalse(response.getBody().isSuccess());
-        assertEquals("Invalid request", response.getBody().getMessage());
+        ClaimEnrichmentResponse body = (ClaimEnrichmentResponse) response.getBody();
+        assertFalse(body.isSuccess());
+        assertEquals("Invalid request", body.getMessage());
     }
 }

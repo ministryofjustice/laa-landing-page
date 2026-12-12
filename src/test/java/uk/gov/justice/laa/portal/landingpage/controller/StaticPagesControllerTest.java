@@ -1,22 +1,33 @@
 package uk.gov.justice.laa.portal.landingpage.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
+import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.ui.ExtendedModelMap;
 import org.springframework.ui.Model;
 
 import uk.gov.justice.laa.portal.landingpage.constants.ModelAttributes;
+import uk.gov.justice.laa.portal.landingpage.entity.Announcement;
+import uk.gov.justice.laa.portal.landingpage.entity.AnnouncementLevel;
+import uk.gov.justice.laa.portal.landingpage.service.AnnouncementService;
 
 @ExtendWith(MockitoExtension.class)
 class StaticPagesControllerTest {
+
+    @Mock
+    private AnnouncementService announcementService;
 
     @InjectMocks
     private StaticPagesController staticPagesController;
@@ -26,6 +37,7 @@ class StaticPagesControllerTest {
     @BeforeEach
     void setUp() {
         model = new ExtendedModelMap();
+        ReflectionTestUtils.setField(staticPagesController, "unauthenticatedStartPageEnabled", true);
     }
 
     @Test
@@ -139,6 +151,31 @@ class StaticPagesControllerTest {
 
     @Test
     void start_shouldRedirectToHomeWhenDisabled() {
+        ReflectionTestUtils.setField(staticPagesController, "unauthenticatedStartPageEnabled", false);
+
         assertThat(staticPagesController.start(model)).isEqualTo("redirect:/home");
+    }
+
+    @Test
+    void start_shouldLoadActiveAnnouncementsIntoModel() {
+        List<Announcement> announcements = List.of(
+                Announcement.builder().title("Maintenance").level(AnnouncementLevel.WARNING).build(),
+                Announcement.builder().title("Information").level(AnnouncementLevel.INFO).build());
+        when(announcementService.findActive(PageRequest.of(0, 3))).thenReturn(announcements);
+
+        String viewName = staticPagesController.start(model);
+
+        assertThat(viewName).isEqualTo("start");
+        assertThat(model.getAttribute("announcements")).isEqualTo(announcements);
+        verify(announcementService).findActive(PageRequest.of(0, 3));
+    }
+
+    @Test
+    void start_shouldDisplayEmptyAnnouncementsWhenNoneAreActive() {
+        when(announcementService.findActive(PageRequest.of(0, 3))).thenReturn(List.of());
+
+        staticPagesController.start(model);
+
+        assertThat(model.getAttribute("announcements")).isEqualTo(List.of());
     }
 }

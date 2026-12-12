@@ -1,0 +1,54 @@
+databaseChangeLog:
+  - changeSet:
+      id: announcement-table-creation
+      author: kenneth.lai
+      comment: "Create new table for announcement"
+      changes:
+        - createTable:
+            tableName: announcement
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: title
+                  type: varchar(40)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: message
+                  type: varchar(280)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: level
+                  type: varchar(255)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: timestamp
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_at
+                  type: timestamp
+                  constraints:
+                    nullable: false
+              - column:
+                  name: starts_at
+                  type: timestamp
+                  constraints:
+                    nullable: false
+              - column:
+                  name: expires_at
+                  type: timestamp
+                  constraints:
+                    nullable: true
+
+      rollback:
+        - dropTable:
+            tableName: announcement
