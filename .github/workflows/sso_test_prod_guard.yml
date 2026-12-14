@@ -37,8 +37,10 @@ jobs:
       - name: SSO test app files must not reference production
         run: |
           failed=0
+          # Matches plain, single- or double-quoted values, e.g. environment: "production" or name: 'production'.
+          env_pattern="[\"']?(environment|name)[\"']?[[:space:]]*:[[:space:]]*[\"']?production\b"
           for file in .github/workflows/deploy_sso_test_*.yml deployments-sso-test/templates/*.yml; do
-            if grep -n -i -E 'environment: *production|name: *production|\bprd\b|deploy_prd|promote_to_prod|snyk_prd' "$file"; then
+            if grep -n -i -E "$env_pattern|\bprd\b|deploy_prd|promote_to_prod|snyk_prd" "$file"; then
               echo "::error file=$file::The SSO test app must not reference production"
               failed=1
             fi
