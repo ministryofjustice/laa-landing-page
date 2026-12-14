@@ -266,7 +266,7 @@ public class UserProfileRepositoryTest extends BaseRepositoryTest {
 
         repository.saveAllAndFlush(List.of(parentProfile, childProfile));
 
-        FirmSearchForm firmSearch = FirmSearchForm.builder().selectedFirmId(child.getId()).build();
+        FirmSearchForm firmSearch = FirmSearchForm.builder().selectedFirmId(child.getId().toString()).build();
         UserSearchCriteria criteria = new UserSearchCriteria("", firmSearch, UserType.EXTERNAL, false, false);
 
         Page<UserSearchResultsDto> page = repository.findBySearchParams(criteria, PageRequest.of(0, 10));

@@ -1,13 +1,12 @@
 package uk.gov.justice.laa.portal.landingpage.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -16,14 +15,11 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.core.Authentication;
 
-import uk.gov.justice.laa.portal.landingpage.controller.FirmSearchController;
 import uk.gov.justice.laa.portal.landingpage.config.DataApiFeatureFlagService;
-import uk.gov.justice.laa.portal.landingpage.dto.FirmDto;
-import uk.gov.justice.laa.portal.landingpage.entity.EntraUser;
-import uk.gov.justice.laa.portal.landingpage.service.AccessControlService;
+import uk.gov.justice.laa.portal.landingpage.controller.FirmSearchController;
 import uk.gov.justice.laa.portal.landingpage.service.CreateUserApiService;
-import uk.gov.justice.laa.portal.landingpage.service.FirmService;
-import uk.gov.justice.laa.portal.landingpage.service.LoginService;
+import uk.gov.justice.laa.portal.landingpage.service.firmsearch.FirmSearchProvider;
+import uk.gov.justice.laa.portal.landingpage.service.firmsearch.FirmSearchProviderResolver;
 
 /**
  * Unit tests to verify search minimum length validation works correctly.
@@ -33,18 +29,17 @@ import uk.gov.justice.laa.portal.landingpage.service.LoginService;
 public class SearchMinimumLengthIntegrationTest {
 
     private FirmSearchController firmSearchController;
-    
-    @Mock private FirmService firmService;
-    @Mock private LoginService loginService;
+
+    @Mock private FirmSearchProviderResolver firmSearchProviderResolver;
+    @Mock private FirmSearchProvider firmSearchProvider;
     @Mock private Authentication authentication;
-    @Mock private AccessControlService accessControlService;
     @Mock private DataApiFeatureFlagService dataApiFeatureFlagService;
     @Mock private CreateUserApiService createUserApiService;
 
     @BeforeEach
     void setUp() {
         firmSearchController = new FirmSearchController(
-            loginService, firmService, accessControlService, dataApiFeatureFlagService, createUserApiService
+            firmSearchProviderResolver, dataApiFeatureFlagService, createUserApiService
         );
     }
 
@@ -56,43 +51,36 @@ public class SearchMinimumLengthIntegrationTest {
 
         List<Map<String, String>> result2 = firmSearchController.searchFirms(authentication, "   ", 10);
         assertThat(result2).isEmpty();
-        
-        // Verify that service methods were not called for empty queries
-        verify(firmService, org.mockito.Mockito.never()).searchFirms(any());
+
+        // Verify that the provider was not resolved for empty queries
+        verify(firmSearchProviderResolver, never()).resolve();
     }
 
-    @Test 
+    @Test
     public void testSingleCharacterQueriesWorkInternal() {
         // Setup mocks
-        when(firmService.searchFirms("A")).thenReturn(List.of());
-        when(accessControlService.authenticatedUserIsInternal()).thenReturn(true);
-        
-        EntraUser entraUser = EntraUser.builder().id(UUID.randomUUID()).build();
-        when(loginService.getCurrentEntraUser(authentication)).thenReturn(entraUser);
-        
+        when(firmSearchProviderResolver.resolve()).thenReturn(firmSearchProvider);
+        when(firmSearchProvider.searchFirms(authentication, "A", 10)).thenReturn(List.of());
+
         // Single character queries should now work (not return empty due to minimum length restriction)
         List<Map<String, String>> result = firmSearchController.searchFirms(authentication, "A", 10);
         assertThat(result).isNotNull();
-        
-        // Verify that service methods were called for single character queries
-        verify(firmService).searchFirms("A");
 
+        // Verify that the provider was called for single character queries
+        verify(firmSearchProvider).searchFirms(authentication, "A", 10);
     }
 
     @Test
     public void testSingleCharacterQueriesWorkExternal() {
         // Setup mocks
-
-        when(accessControlService.authenticatedUserIsInternal()).thenReturn(false);
-        EntraUser entraUser = EntraUser.builder().id(UUID.randomUUID()).build();
-        when(loginService.getCurrentEntraUser(authentication)).thenReturn(entraUser);
-        when(firmService.getUserAccessibleFirms(entraUser, "B")).thenReturn(List.of());
+        when(firmSearchProviderResolver.resolve()).thenReturn(firmSearchProvider);
+        when(firmSearchProvider.searchFirms(authentication, "B", 100)).thenReturn(List.of());
 
         // Single character queries should now work (not return empty due to minimum length restriction)
-        List<FirmDto> result = firmSearchController.getFirms(authentication, "B");
+        List<Map<String, String>> result = firmSearchController.getFirms(authentication, "B");
         assertThat(result).isNotNull();
 
-        // Verify that service methods were called for single character queries
-        verify(firmService).getUserAccessibleFirms(entraUser, "B");
+        // Verify that the provider was called for single character queries
+        verify(firmSearchProvider).searchFirms(authentication, "B", 100);
     }
 }

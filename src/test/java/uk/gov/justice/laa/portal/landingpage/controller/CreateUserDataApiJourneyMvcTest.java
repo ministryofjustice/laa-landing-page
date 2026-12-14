@@ -34,6 +34,8 @@ import uk.gov.justice.laa.portal.landingpage.service.UserAccountStatusService;
 import uk.gov.justice.laa.portal.landingpage.service.UserDeletionApiService;
 import uk.gov.justice.laa.portal.landingpage.service.UserReactivationRequestService;
 import uk.gov.justice.laa.portal.landingpage.service.UserService;
+import uk.gov.justice.laa.portal.landingpage.service.firmsearch.FirmSearchProviderResolver;
+import uk.gov.justice.laa.portal.landingpage.service.firmsearch.LocalFirmSearchProvider;
 import uk.gov.justice.laa.portal.landingpage.utils.StatusTagClassUtil;
 
 import java.security.Principal;
@@ -112,13 +114,19 @@ class CreateUserDataApiJourneyMvcTest {
 
     @BeforeEach
     void setUp() {
+        // The local provider forwards to the existing loginService/firmService/accessControlService
+        // mocks, matching the pre-refactor behaviour this test exercises.
+        LocalFirmSearchProvider localFirmSearchProvider = new LocalFirmSearchProvider(loginService, firmService,
+                accessControlService);
+        FirmSearchProviderResolver firmSearchProviderResolver = new FirmSearchProviderResolver(localFirmSearchProvider,
+                null, dataApiFeatureFlagService);
         UserController userController = new UserController(loginService, userService, officeService, eventService,
-                firmService, new MapperConfig().modelMapper(), accessControlService, roleAssignmentService,
+                firmService, firmSearchProviderResolver, new MapperConfig().modelMapper(), accessControlService, roleAssignmentService,
                 emailValidationService, appRoleService, appService, userAccountStatusService, notificationService,
                 userReactivationRequestService, uiLabelsProperties, new StatusTagClassUtil(), null,
                 dataApiFeatureFlagService, createUserApiService, userDeletionApiService);
-        FirmSearchController firmSearchController = new FirmSearchController(loginService, firmService,
-                accessControlService, dataApiFeatureFlagService, createUserApiService);
+        FirmSearchController firmSearchController = new FirmSearchController(firmSearchProviderResolver,
+                dataApiFeatureFlagService, createUserApiService);
         mockMvc = MockMvcBuilders.standaloneSetup(userController, firmSearchController)
                 .setViewResolvers(new InternalResourceViewResolver("/", ".html"))
                 .build();

@@ -187,7 +187,7 @@ public class MultiFirmUserControllerTest {
 
         session.setAttribute("firm", firm);
         FirmSearchForm expectedForm = FirmSearchForm.builder()
-                .selectedFirmId(firm.getId())
+                .selectedFirmId(firm.getId().toString())
                 .firmSearch(firm.getName())
                 .build();
         //act

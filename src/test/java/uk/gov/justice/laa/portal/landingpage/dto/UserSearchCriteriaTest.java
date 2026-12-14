@@ -29,7 +29,7 @@ class UserSearchCriteriaTest {
     void testAllArgsConstructor() {
         // Given
         String searchTerm = "john doe";
-        FirmSearchForm firmSearch = FirmSearchForm.builder().selectedFirmId(UUID.randomUUID()).build();
+        FirmSearchForm firmSearch = FirmSearchForm.builder().selectedFirmId(UUID.randomUUID().toString()).build();
         UserType userType = UserType.EXTERNAL;
         boolean showFirmAdmins = true;
         boolean showMultiFirmUsers = true;
@@ -50,7 +50,7 @@ class UserSearchCriteriaTest {
         // Given
         UserSearchCriteria criteria = new UserSearchCriteria();
         String searchTerm = "jane smith";
-        FirmSearchForm firmSearch = FirmSearchForm.builder().selectedFirmId(UUID.randomUUID()).build();
+        FirmSearchForm firmSearch = FirmSearchForm.builder().selectedFirmId(UUID.randomUUID().toString()).build();
         UserType userType = UserType.INTERNAL;
         boolean showFirmAdmins = false;
 
@@ -184,7 +184,7 @@ class UserSearchCriteriaTest {
         // Given
         String searchTerm = "john doe";
         UUID firmSearchId = UUID.randomUUID();
-        FirmSearchForm firmSearchForm = FirmSearchForm.builder().firmSearch("firm-123").selectedFirmId(firmSearchId).build();
+        FirmSearchForm firmSearchForm = FirmSearchForm.builder().firmSearch("firm-123").selectedFirmId(firmSearchId.toString()).build();
         UserType userType = UserType.EXTERNAL;
         boolean showFirmAdmins = true;
         boolean showMultiFirmUsers = true;
@@ -241,14 +241,14 @@ class UserSearchCriteriaTest {
     void testWithValidUuidFirmSearch() {
         // Given
         UUID validUuid = UUID.randomUUID();
-        FirmSearchForm firmSearch = FirmSearchForm.builder().selectedFirmId(validUuid).build();
+        FirmSearchForm firmSearch = FirmSearchForm.builder().selectedFirmId(validUuid.toString()).build();
 
         // When
         UserSearchCriteria criteria = new UserSearchCriteria("test", firmSearch, UserType.INTERNAL, false, false);
 
         // Verify it's a valid UUID format
         assertThat(criteria.getFirmSearch().getSelectedFirmId()).isNotNull();
-        assertThat(criteria.getFirmSearch().getSelectedFirmId()).isEqualTo(validUuid);
+        assertThat(criteria.getFirmSearch().getSelectedFirmId()).isEqualTo(validUuid.toString());
     }
 
     @Test

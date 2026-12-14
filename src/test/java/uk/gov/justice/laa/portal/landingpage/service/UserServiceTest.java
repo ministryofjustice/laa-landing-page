@@ -4745,7 +4745,7 @@ class UserServiceTest {
     void getPageOfUsersBySearch_returnsValidPage() {
         // Given
         String searchTerm = "test";
-        FirmSearchForm firmSearch = FirmSearchForm.builder().selectedFirmId(UUID.randomUUID()).build();
+        FirmSearchForm firmSearch = FirmSearchForm.builder().selectedFirmId(UUID.randomUUID().toString()).build();
         UserType userType = UserType.EXTERNAL;
         boolean showFirmAdmins = false;
         boolean showMultiFirmUsers = false;
@@ -4782,7 +4782,7 @@ class UserServiceTest {
     void getPageOfUsersBySearch_withEmptySearch() {
         // Given
         String searchTerm = "test";
-        FirmSearchForm firmSearch = FirmSearchForm.builder().selectedFirmId(UUID.randomUUID()).build();
+        FirmSearchForm firmSearch = FirmSearchForm.builder().selectedFirmId(UUID.randomUUID().toString()).build();
         UserType userTypes = UserType.EXTERNAL;
         boolean showFirmAdmins = false;
         boolean showMultiFirmUsers = false;
@@ -4849,7 +4849,7 @@ class UserServiceTest {
     @Test
     void getPageOfUsersBySearch_searchByFullName() {
         String searchTerm = "Test Name";
-        FirmSearchForm firmSearch = FirmSearchForm.builder().selectedFirmId(UUID.randomUUID()).build();
+        FirmSearchForm firmSearch = FirmSearchForm.builder().selectedFirmId(UUID.randomUUID().toString()).build();
         UserType userType = UserType.EXTERNAL;
         boolean showFirmAdmins = false;
         boolean showMultiFirmUsers = false;
@@ -6124,7 +6124,7 @@ class UserServiceTest {
             String searchTerm = "";
             UUID selectedFirmId = UUID.randomUUID();
             FirmSearchForm firmSearch = FirmSearchForm.builder()
-                    .selectedFirmId(selectedFirmId)
+                    .selectedFirmId(selectedFirmId.toString())
                     .firmSearch("Test Firm")
                     .build();
             UserType userType = UserType.EXTERNAL;

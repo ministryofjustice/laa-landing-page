@@ -62,7 +62,7 @@ public interface UserProfileRepository extends JpaRepository<UserProfile, UUID> 
                                 FROM UserProfile ups
                                     JOIN ups.entraUser u
                                     LEFT JOIN ups.firm f
-            WHERE (:#{#criteria.firmSearch.selectedFirmId} IS NULL OR ups.firm.id = :#{#criteria.firmSearch.selectedFirmId})
+            WHERE (:#{#criteria.firmId} IS NULL OR ups.firm.id = :#{#criteria.firmId})
                         AND (:#{#criteria.userType} IS NULL OR ups.userType = :#{#criteria.userType})
                         AND ((:#{#criteria.searchTerm} IS NULL OR :#{#criteria.searchTerm} = '')
                                 OR LOWER(u.email) LIKE LOWER(CONCAT('%', :#{#criteria.searchTerm}, '%'))
@@ -78,7 +78,7 @@ public interface UserProfileRepository extends JpaRepository<UserProfile, UUID> 
                         SELECT COUNT(ups) FROM UserProfile ups
                                     JOIN ups.entraUser u
                                     LEFT JOIN ups.firm f
-            WHERE (:#{#criteria.firmSearch.selectedFirmId} IS NULL OR ups.firm.id = :#{#criteria.firmSearch.selectedFirmId})
+            WHERE (:#{#criteria.firmId} IS NULL OR ups.firm.id = :#{#criteria.firmId})
                         AND (:#{#criteria.userType} IS NULL OR ups.userType = :#{#criteria.userType})
                         AND ((:#{#criteria.searchTerm} IS NULL OR :#{#criteria.searchTerm} = '')
                                         OR LOWER(u.email) LIKE LOWER(CONCAT('%', :#{#criteria.searchTerm}, '%'))

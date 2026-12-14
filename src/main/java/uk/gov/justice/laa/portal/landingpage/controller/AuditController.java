@@ -156,7 +156,8 @@ public class AuditController {
                 criteria.getNeverActivated(), criteria.getSelectedSilasStatus());
         // Build firm search form using the effective (access-control-applied) firm ID so that the
         // export button correctly reflects the auto-applied firm for external single-firm users.
-        FirmSearchForm firmSearchForm = new FirmSearchForm(criteria.getFirmSearch(), filteredFirmId);
+        FirmSearchForm firmSearchForm = new FirmSearchForm(criteria.getFirmSearch(),
+                filteredFirmId == null ? null : filteredFirmId.toString());
         final String selectedSilasStatus = criteria.getSelectedSilasStatus() == null ? null : criteria.getSelectedSilasStatus().name();
 
         // Add attributes to model
