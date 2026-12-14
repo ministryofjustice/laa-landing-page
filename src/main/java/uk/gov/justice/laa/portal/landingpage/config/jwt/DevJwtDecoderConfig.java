@@ -20,7 +20,7 @@ import java.util.Map;
  * Provides a permissive JWT decoder that accepts any token for easier local testing
  */
 @Configuration
-@Profile({"dev", "local", "test"})
+@Profile({"dev", "local", "test", "playwright"})
 public class DevJwtDecoderConfig {
 
     /**
