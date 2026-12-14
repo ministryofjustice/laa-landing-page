@@ -78,12 +78,12 @@ class StepUpAuthenticationFilterTest {
     @Test
     void startsStepUpOnProtectedRouteWithoutContext() throws Exception {
         HttpServletRequest request = mock(HttpServletRequest.class);
-        HttpServletResponse response = mock(HttpServletResponse.class);
         HttpSession session = mock(HttpSession.class);
-        FilterChain chain = mock(FilterChain.class);
         when(request.getRequestURI()).thenReturn("/admin/silas-administration");
         when(request.getSession(false)).thenReturn(session);
         when(request.getSession(true)).thenReturn(session);
+        HttpServletResponse response = mock(HttpServletResponse.class);
+        FilterChain chain = mock(FilterChain.class);
         filter.doFilter(request, response, chain);
         verify(response).sendRedirect("/oauth2/authorization/azure");
     }
@@ -105,15 +105,16 @@ class StepUpAuthenticationFilterTest {
     @Test
     void pendingChallengeDoesNotTriggerFailedAuthentication() throws Exception {
         HttpServletRequest request = mock(HttpServletRequest.class);
-        HttpServletResponse response = mock(HttpServletResponse.class);
         HttpSession session = mock(HttpSession.class);
-        FilterChain chain = mock(FilterChain.class);
 
         when(request.getRequestURI()).thenReturn("/admin/silas-administration");
         when(request.getSession(false)).thenReturn(session);
         when(request.getSession(true)).thenReturn(session);
         when(session.getAttribute(StepUpAuthenticationFilter.STEP_UP_CHALLENGE_PENDING))
                 .thenReturn(Boolean.TRUE);
+
+        HttpServletResponse response = mock(HttpServletResponse.class);
+        FilterChain chain = mock(FilterChain.class);
 
         filter.doFilter(request, response, chain);
 
@@ -125,15 +126,16 @@ class StepUpAuthenticationFilterTest {
     @Test
     void postReorderCheckAnswersContinuesAtGetReorderPage() throws Exception {
         HttpServletRequest request = mock(HttpServletRequest.class);
-        HttpServletResponse response = mock(HttpServletResponse.class);
         HttpSession session = mock(HttpSession.class);
-        FilterChain chain = mock(FilterChain.class);
 
         when(request.getMethod()).thenReturn("POST");
         when(request.getRequestURI())
                 .thenReturn("/admin/silas-administration/apps/reorder/check-answers");
         when(request.getSession(false)).thenReturn(null);
         when(request.getSession(true)).thenReturn(session);
+
+        HttpServletResponse response = mock(HttpServletResponse.class);
+        FilterChain chain = mock(FilterChain.class);
 
         filter.doFilter(request, response, chain);
 
