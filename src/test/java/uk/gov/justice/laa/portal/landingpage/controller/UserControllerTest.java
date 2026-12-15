@@ -131,6 +131,7 @@ import uk.gov.justice.laa.portal.landingpage.entity.UserTypeReasonDisable;
 import uk.gov.justice.laa.portal.landingpage.exception.CreateUserDetailsIncompleteException;
 import uk.gov.justice.laa.portal.landingpage.exception.TechServicesClientException;
 import uk.gov.justice.laa.portal.landingpage.forms.ApplicationsForm;
+import uk.gov.justice.laa.portal.landingpage.forms.ConvertToMultiFirmForm;
 import uk.gov.justice.laa.portal.landingpage.forms.DelegateReactivateUserCommentForm;
 import uk.gov.justice.laa.portal.landingpage.forms.DisableUserReasonForm;
 import uk.gov.justice.laa.portal.landingpage.forms.EditUserDetailsForm;
@@ -8395,6 +8396,48 @@ class UserControllerTest {
     @Nested
     class ConvertToMultiFirmTests {
 
+        @ParameterizedTest
+        @CsvSource({
+            "false, none, none, false", "true, none, none, false",
+            "false, true, none, true", "true, true, none, true",
+            "false, false, none, false", "true, false, none, false",
+            "false, none, true, true", "true, none, true, true"
+        })
+        void getDefaultsToNoAndPreservesExistingAnswers(boolean apiBacked, String savedAnswer,
+                                                         String requestAnswer, boolean expected) throws Exception {
+            UUID profileId = UUID.randomUUID();
+            when(userMultiFirmConversionApiService.isEnabled()).thenReturn(apiBacked);
+            if (apiBacked) {
+                when(userProfileQueryService.getMultiFirmConversionProfile(profileId)).thenReturn(apiConversionProfile(
+                        profileId, UUID.randomUUID(), false,
+                        uk.gov.justice.laa.datauserapi.contracts.domain.UserAccountStatus.ACTIVE));
+            } else {
+                var user = UserProfileDto.builder().id(profileId).userType(UserType.EXTERNAL)
+                        .entraUser(EntraUserDto.builder().id(profileId.toString()).fullName("Target User")
+                                .enabled(true).multiFirmUser(false).build()).build();
+                when(userService.getUserProfileById(profileId.toString())).thenReturn(Optional.of(user));
+            }
+            MockHttpSession httpSession = new MockHttpSession();
+            if (!"none".equals(savedAnswer)) {
+                var savedForm = new ConvertToMultiFirmForm();
+                savedForm.setConvertToMultiFirm(Boolean.valueOf(savedAnswer));
+                httpSession.setAttribute("convertToMultiFirmForm", savedForm);
+            }
+            var request = org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                    .get("/admin/users/edit/{id}/convert-to-multi-firm", profileId).session(httpSession);
+            if (!"none".equals(requestAnswer)) {
+                request.param("convertToMultiFirm", requestAnswer);
+            }
+
+            var result = MockMvcBuilders.standaloneSetup(userController).build().perform(request)
+                    .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
+                            .view().name("convert-to-multi-firm/index"))
+                    .andReturn();
+
+            var form = (ConvertToMultiFirmForm) result.getModelAndView().getModel().get("convertToMultiFirmForm");
+            assertThat(form.getConvertToMultiFirm()).isEqualTo(expected);
+        }
+
         @Test
         void convertToMultiFirm_withFeatureEnabled_returnsForm() {
             // Given
@@ -8921,13 +8964,21 @@ class UserControllerTest {
             verify(userMultiFirmConversionApiService, never()).convert(any());
         }
 
-        @Test
-        void apiBackedMvcPostWithNoRadioSelectionRendersValidationErrorWithoutCommand() throws Exception {
+        @ParameterizedTest
+        @CsvSource({"true", "false"})
+        void mvcPostWithNoRadioSelectionRendersValidationErrorWithoutCommand(boolean apiBacked) throws Exception {
             UUID profileId = UUID.randomUUID();
-            when(userMultiFirmConversionApiService.isEnabled()).thenReturn(true);
-            when(userProfileQueryService.getMultiFirmConversionProfile(profileId)).thenReturn(apiConversionProfile(
-                    profileId, UUID.randomUUID(), false,
-                    uk.gov.justice.laa.datauserapi.contracts.domain.UserAccountStatus.ACTIVE));
+            when(userMultiFirmConversionApiService.isEnabled()).thenReturn(apiBacked);
+            if (apiBacked) {
+                when(userProfileQueryService.getMultiFirmConversionProfile(profileId)).thenReturn(apiConversionProfile(
+                        profileId, UUID.randomUUID(), false,
+                        uk.gov.justice.laa.datauserapi.contracts.domain.UserAccountStatus.ACTIVE));
+            } else {
+                var user = UserProfileDto.builder().id(profileId).userType(UserType.EXTERNAL)
+                        .entraUser(EntraUserDto.builder().id(profileId.toString()).fullName("Target User")
+                                .enabled(true).multiFirmUser(false).build()).build();
+                when(userService.getUserProfileById(profileId.toString())).thenReturn(Optional.of(user));
+            }
 
             MockMvcBuilders.standaloneSetup(userController).build()
                     .perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
@@ -8938,6 +8989,7 @@ class UserControllerTest {
                             .model().attributeHasFieldErrors("convertToMultiFirmForm", "convertToMultiFirm"));
 
             verify(userMultiFirmConversionApiService, never()).convert(any());
+            verify(userService, never()).convertToMultiFirmUser(anyString());
         }
 
         @ParameterizedTest

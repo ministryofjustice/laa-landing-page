@@ -2566,12 +2566,7 @@ public class UserController {
         }
 
 
-        // Pre-populate form from session if it exists
-        ConvertToMultiFirmForm sessionForm = getObjectFromHttpSession(session, "convertToMultiFirmForm", ConvertToMultiFirmForm.class).orElse(null);
-        if (sessionForm != null) {
-            convertToMultiFirmForm.setConvertToMultiFirm(sessionForm.getConvertToMultiFirm());
-        }
-
+        initialiseMultiFirmConversionAnswer(convertToMultiFirmForm, session);
         model.addAttribute("convertToMultiFirmForm", convertToMultiFirmForm);
         model.addAttribute("user", user);
         model.addAttribute(ModelAttributes.PAGE_TITLE, "Convert to multi-firm user - " + user.getFullName());
@@ -2730,14 +2725,21 @@ public class UserController {
                                                   ConvertToMultiFirmForm form,
                                                   Model model,
                                                   HttpSession session) {
+        initialiseMultiFirmConversionAnswer(form, session);
+        model.addAttribute("convertToMultiFirmForm", form);
+        model.addAttribute("user", user);
+        model.addAttribute(ModelAttributes.PAGE_TITLE, "Convert to multi-firm user - " + user.getFullName());
+    }
+
+    private void initialiseMultiFirmConversionAnswer(ConvertToMultiFirmForm form, HttpSession session) {
         ConvertToMultiFirmForm sessionForm = getObjectFromHttpSession(
                 session, "convertToMultiFirmForm", ConvertToMultiFirmForm.class).orElse(null);
         if (sessionForm != null) {
             form.setConvertToMultiFirm(sessionForm.getConvertToMultiFirm());
         }
-        model.addAttribute("convertToMultiFirmForm", form);
-        model.addAttribute("user", user);
-        model.addAttribute(ModelAttributes.PAGE_TITLE, "Convert to multi-firm user - " + user.getFullName());
+        if (form.getConvertToMultiFirm() == null) {
+            form.setConvertToMultiFirm(false);
+        }
     }
 
     /**
