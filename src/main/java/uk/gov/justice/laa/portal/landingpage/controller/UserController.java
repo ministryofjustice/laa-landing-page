@@ -125,6 +125,7 @@ import uk.gov.justice.laa.portal.landingpage.service.OfficeService;
 import uk.gov.justice.laa.portal.landingpage.service.RoleAssignmentService;
 import uk.gov.justice.laa.portal.landingpage.service.UserAccountStatusService;
 import uk.gov.justice.laa.portal.landingpage.service.UserDeletionApiService;
+import uk.gov.justice.laa.portal.landingpage.service.UserMultiFirmConversionAccessService;
 import uk.gov.justice.laa.portal.landingpage.service.UserMultiFirmConversionApiService;
 import uk.gov.justice.laa.portal.landingpage.service.UserProfileQueryService;
 import uk.gov.justice.laa.portal.landingpage.service.UserReactivationRequestService;
@@ -179,6 +180,7 @@ public class UserController {
     private final CreateUserApiService createUserApiService;
     private final UserDeletionApiService userDeletionApiService;
     private final UserMultiFirmConversionApiService userMultiFirmConversionApiService;
+    private final UserMultiFirmConversionAccessService userMultiFirmConversionAccessService;
 
     @Value("${feature.flag.manage-users.data-api:false}")
     private boolean manageUsersDataApiEnabled;
@@ -578,6 +580,11 @@ public class UserController {
         model.addAttribute("isAccessGranted", isAccessGranted);
         model.addAttribute("canGrantUserAccess", !isAccessGranted && accessControlService.canGrantUserAccess(id));
         model.addAttribute("canDeleteUser", accessControlService.canDeleteUser(id));
+        boolean canConvertToMultiFirm = externalUser && !profile.multiFirmUser() && profile.accountStatus() != null
+                && userMultiFirmConversionAccessService.canConvertProfile(profile)
+                && (profile.accountStatus() != uk.gov.justice.laa.datauserapi.contracts.domain.UserAccountStatus.DEACTIVATED
+                    || !userReactivationRequestService.hasOpenReactivationRequestForProfile(profile.userProfileId()));
+        model.addAttribute("canConvertUserToMultiFirm", canConvertToMultiFirm);
         model.addAttribute(ModelAttributes.PAGE_TITLE, "Manage user - " + profile.fullName());
         return "manage-user-api";
     }

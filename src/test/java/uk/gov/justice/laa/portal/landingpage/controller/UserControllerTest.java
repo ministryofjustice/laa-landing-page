@@ -157,6 +157,7 @@ import uk.gov.justice.laa.portal.landingpage.service.OfficeService;
 import uk.gov.justice.laa.portal.landingpage.service.RoleAssignmentService;
 import uk.gov.justice.laa.portal.landingpage.service.UserAccountStatusService;
 import uk.gov.justice.laa.portal.landingpage.service.UserDeletionApiService;
+import uk.gov.justice.laa.portal.landingpage.service.UserMultiFirmConversionAccessService;
 import uk.gov.justice.laa.portal.landingpage.service.UserMultiFirmConversionApiService;
 import uk.gov.justice.laa.portal.landingpage.service.UserReactivationRequestService;
 import uk.gov.justice.laa.portal.landingpage.service.UserService;
@@ -218,6 +219,8 @@ class UserControllerTest {
     private UserDeletionApiService userDeletionApiService;
     @Mock
     private UserMultiFirmConversionApiService userMultiFirmConversionApiService;
+    @Mock
+    private UserMultiFirmConversionAccessService userMultiFirmConversionAccessService;
     private Model model;
     private FirmSearchForm firmSearchForm;
     private static final UUID CURRENT_USER_UUID = UUID.randomUUID();
@@ -236,7 +239,8 @@ class UserControllerTest {
                 appRoleService, appService, userAccountStatusService, notificationService,
                 userReactivationRequestService, uiLabelsProperties,
                 new StatusTagClassUtil(), userProfileQueryService, dataApiFeatureFlagService,
-                createUserApiService, userDeletionApiService, userMultiFirmConversionApiService);
+                createUserApiService, userDeletionApiService, userMultiFirmConversionApiService,
+                userMultiFirmConversionAccessService);
 
         userController.disableUserFeatureEnabled = true;
         lenient().when(accessControlService.getEnablementFlags(any()))
@@ -494,6 +498,52 @@ class UserControllerTest {
         assertThat(model.getAttribute("profile")).isEqualTo(profile);
         assertThat(model.getAttribute("canGrantUserAccess")).isEqualTo(true);
         verify(userService, never()).getUserProfileById(any());
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "EXTERNAL, false, ACTIVE, true, false, true",
+        "EXTERNAL, false, DEACTIVATED, true, false, true",
+        "EXTERNAL, false, DEACTIVATED, true, true, false",
+        "EXTERNAL, false, ACTIVE, false, false, false",
+        "EXTERNAL, true, ACTIVE, true, false, false",
+        "INTERNAL, false, ACTIVE, true, false, false"
+    })
+    void apiBackedProfileShowsConversionOnlyWhenEligible(
+            uk.gov.justice.laa.datauserapi.contracts.domain.UserType type, boolean multiFirm,
+            uk.gov.justice.laa.datauserapi.contracts.domain.UserAccountStatus status,
+            boolean permitted, boolean openRequest, boolean expected) {
+        ReflectionTestUtils.setField(userController, "manageUsersDataApiEnabled", true);
+        UUID id = UUID.fromString(PROFILE_ID);
+        var profile = new UserProfileDetailView(id, true, type, "bob@example.test", "Bob", "Legal Services",
+                "12345", multiFirm, status, null, false, UUID.randomUUID(), false, false, List.of(), List.of());
+        when(userProfileQueryService.getProfile(id)).thenReturn(profile);
+        lenient().when(userMultiFirmConversionAccessService.canConvertProfile(profile)).thenReturn(permitted);
+        lenient().when(userReactivationRequestService.hasOpenReactivationRequestForProfile(id)).thenReturn(openRequest);
+
+        final String view = userController.manageUser(PROFILE_ID, model, session, authentication);
+
+        assertThat(model.getAttribute("canConvertUserToMultiFirm")).isEqualTo(expected);
+        ClassLoaderTemplateResolver resolver = new ClassLoaderTemplateResolver();
+        resolver.setPrefix("templates/");
+        resolver.setSuffix(".html");
+        SpringTemplateEngine engine = new SpringTemplateEngine();
+        engine.setTemplateResolver(resolver);
+        MockServletContext servletContext = new MockServletContext();
+        WebContext context = new WebContext(JakartaServletWebApplication.buildApplication(servletContext)
+                .buildExchange(new MockHttpServletRequest(servletContext), new MockHttpServletResponse()));
+        context.setVariables(model.asMap());
+        String html = engine.process(view, Set.of("#main-content"), context);
+        if (expected) {
+            assertThat(html).contains("Convert to multi-firm", "/admin/users/edit/" + id + "/convert-to-multi-firm");
+        } else {
+            assertThat(html).doesNotContain("Convert to multi-firm", "/convert-to-multi-firm");
+        }
+        verify(userProfileQueryService, never()).getMultiFirmConversionProfile(any());
+        if (status != uk.gov.justice.laa.datauserapi.contracts.domain.UserAccountStatus.DEACTIVATED
+                || !permitted || multiFirm || type != uk.gov.justice.laa.datauserapi.contracts.domain.UserType.EXTERNAL) {
+            verify(userReactivationRequestService, never()).hasOpenReactivationRequestForProfile(any());
+        }
     }
 
     @ParameterizedTest

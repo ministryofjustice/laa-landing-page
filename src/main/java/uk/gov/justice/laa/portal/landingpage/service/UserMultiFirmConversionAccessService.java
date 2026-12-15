@@ -2,12 +2,14 @@ package uk.gov.justice.laa.portal.landingpage.service;
 
 import org.springframework.stereotype.Service;
 import org.springframework.security.core.context.SecurityContextHolder;
+import uk.gov.justice.laa.datauserapi.contracts.response.UserProfileDetailView;
 import uk.gov.justice.laa.portal.landingpage.config.DataApiFeatureFlagService;
 import uk.gov.justice.laa.portal.landingpage.dto.CurrentUserPermissions;
 import uk.gov.justice.laa.portal.landingpage.entity.Permission;
 
 import java.util.Objects;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 @Service
 public class UserMultiFirmConversionAccessService {
@@ -39,6 +41,18 @@ public class UserMultiFirmConversionAccessService {
             return false;
         }
 
+        return canConvertApiProfile(() -> userProfileQueryService.getMultiFirmConversionProfile(targetProfileId));
+    }
+
+    /** Checks access using a target profile already fetched for the manage-user page. */
+    public boolean canConvertProfile(UserProfileDetailView target) {
+        if (!featureFlags.isConvertUserToMultiFirmDataApiEnabled()) {
+            return canConvert(target.userProfileId().toString());
+        }
+        return canConvertApiProfile(() -> target);
+    }
+
+    private boolean canConvertApiProfile(Supplier<UserProfileDetailView> targetProfile) {
         CurrentUserPermissions permissions = CurrentUserPermissionsService
                 .cachedPermissions(SecurityContextHolder.getContext().getAuthentication()).orElse(null);
         if (permissions == null || !permissions.allows(Permission.EDIT_EXTERNAL_USER)
@@ -47,7 +61,7 @@ public class UserMultiFirmConversionAccessService {
         }
 
         var actor = userProfileQueryService.getCurrentProfile();
-        var target = userProfileQueryService.getMultiFirmConversionProfile(targetProfileId);
+        var target = targetProfile.get();
         boolean actorIsInternal = actor.userType() == uk.gov.justice.laa.datauserapi.contracts.domain.UserType.INTERNAL;
         boolean targetIsExternal = target.userType() == uk.gov.justice.laa.datauserapi.contracts.domain.UserType.EXTERNAL;
         boolean sameFirm = actor.firmId() != null && Objects.equals(actor.firmId(), target.firmId());
