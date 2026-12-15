@@ -16,9 +16,10 @@ metadata:
     nginx.ingress.kubernetes.io/modsecurity-snippet: |
       SecRuleEngine On
       SecAuditEngine On
-      # This app's pages display tokens, so keep response bodies out of the audit log
+      # This app's pages display tokens and use a session cookie, so keep response bodies (E) and
+      # request/response headers (B, F, which carry Cookie and Set-Cookie) out of the audit log
       SecResponseBodyAccess Off
-      SecAuditLogParts ABFHZ
+      SecAuditLogParts AHZ
       SecDefaultAction "phase:2,pass,log,tag:github_team=laa-portal-stabilisation-tech"
       SecDebugLogLevel 1
 spec:

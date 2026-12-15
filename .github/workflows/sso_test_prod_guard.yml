@@ -26,7 +26,9 @@ jobs:
       - name: Production files must not reference the SSO test app
         run: |
           failed=0
-          for file in .github/workflows/deploy_prd.yml .github/workflows/promote_to_prod.yml .github/workflows/snyk_prd.yml; do
+          # deploy_prd.yml applies deployments/ and renders deployments/templates/, so scan both
+          for file in .github/workflows/deploy_prd.yml .github/workflows/promote_to_prod.yml .github/workflows/snyk_prd.yml \
+            deployments/*.yml deployments/*.yaml deployments/templates/*.yml deployments/templates/*.yaml; do
             if [ -f "$file" ] && grep -n -i -E 'sso[-_]test' "$file"; then
               echo "::error file=$file::Production workflows must not reference the SSO test app"
               failed=1
