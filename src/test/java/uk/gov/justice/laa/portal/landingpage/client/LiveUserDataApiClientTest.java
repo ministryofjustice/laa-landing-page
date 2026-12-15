@@ -4,11 +4,14 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.ArgumentCaptor;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.web.client.RestClient;
+import uk.gov.justice.laa.datauserapi.contracts.request.ConvertToMultiFirmRequest;
 import uk.gov.justice.laa.datauserapi.contracts.domain.UserAccountStatus;
 import uk.gov.justice.laa.datauserapi.contracts.domain.UserProfileSilasStatus;
 import uk.gov.justice.laa.datauserapi.contracts.domain.UserType;
+import uk.gov.justice.laa.datauserapi.contracts.response.CommandResult;
 import uk.gov.justice.laa.datauserapi.contracts.response.UserProfileDetailView;
 import uk.gov.justice.laa.portal.landingpage.service.OboTokenService;
 
@@ -18,6 +21,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.verify;
 
 @ExtendWith(MockitoExtension.class)
 class LiveUserDataApiClientTest {
@@ -38,6 +42,12 @@ class LiveUserDataApiClientTest {
 
     @Mock
     private RestClient.RequestHeadersSpec requestHeadersSpec;
+
+    @Mock
+    private RestClient.RequestBodyUriSpec requestBodyUriSpec;
+
+    @Mock
+    private RestClient.RequestBodySpec requestBodySpec;
 
     @Mock
     private RestClient.ResponseSpec responseSpec;
@@ -65,6 +75,28 @@ class LiveUserDataApiClientTest {
         UserProfileDetailView result = client.me(USER_ACCESS_TOKEN, USER_OID, null);
 
         assertThat(result).isEqualTo(expected);
+    }
+
+    @Test
+    void convertUserToMultiFirmPostsEntraObjectIdToCommandEndpoint() {
+        UUID entraObjectId = UUID.randomUUID();
+        ConvertToMultiFirmRequest request = new ConvertToMultiFirmRequest(entraObjectId);
+        CommandResult expected = new CommandResult(true, "ok");
+        when(oboTokenService.acquireOboToken(USER_ACCESS_TOKEN, USER_OID)).thenReturn(OBO_TOKEN);
+        when(userDataApiRestClient.post()).thenReturn(requestBodyUriSpec);
+        when(requestBodyUriSpec.uri("/api/v1/commands/users/convert-to-multi-firm")).thenReturn(requestBodySpec);
+        when(requestBodySpec.body(any(Object.class))).thenReturn(requestBodySpec);
+        when(requestBodySpec.header(anyString(), anyString())).thenReturn(requestBodySpec);
+        when(requestBodySpec.retrieve()).thenReturn(responseSpec);
+        when(responseSpec.onStatus(any(), any())).thenReturn(responseSpec);
+        when(responseSpec.body(CommandResult.class)).thenReturn(expected);
+
+        CommandResult result = client.convertUserToMultiFirm(USER_ACCESS_TOKEN, USER_OID, CORRELATION_ID, request);
+
+        assertThat(result).isEqualTo(expected);
+        ArgumentCaptor<ConvertToMultiFirmRequest> body = ArgumentCaptor.forClass(ConvertToMultiFirmRequest.class);
+        verify(requestBodySpec).body(body.capture());
+        assertThat(body.getValue().userEntraObjectId()).isEqualTo(entraObjectId);
     }
 
     private UserProfileDetailView buildStubResponse() {

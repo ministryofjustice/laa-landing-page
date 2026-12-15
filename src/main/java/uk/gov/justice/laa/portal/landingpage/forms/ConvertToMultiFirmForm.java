@@ -19,5 +19,5 @@ public class ConvertToMultiFirmForm implements Serializable {
     private static final long serialVersionUID = 1L;
 
     @NotNull(message = "You must select whether to convert this user to multi-firm access")
-    private boolean convertToMultiFirm;
+    private Boolean convertToMultiFirm;
 }

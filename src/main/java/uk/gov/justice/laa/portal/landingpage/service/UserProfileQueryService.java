@@ -26,6 +26,10 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class UserProfileQueryService {
 
+    private static final String MULTI_FIRM_CONVERSION_PROFILE = UserProfileQueryService.class.getName()
+            + ".multiFirmConversionProfile";
+    private static final String CURRENT_PROFILE = UserProfileQueryService.class.getName() + ".currentProfile";
+
     private final UserDataApiClient userDataApiClient;
     private final OAuth2AuthorizedClientRepository authorizedClients;
     private final ObjectProvider<HttpServletRequest> requests;
@@ -51,6 +55,31 @@ public class UserProfileQueryService {
                 || (profile.offices() != null && profile.offices().stream().anyMatch(Objects::isNull))) {
             throw unavailable();
         }
+        return profile;
+    }
+
+    public UserProfileDetailView getMultiFirmConversionProfile(UUID profileId) {
+        HttpServletRequest request = requests.getObject();
+        Object cached = request.getAttribute(MULTI_FIRM_CONVERSION_PROFILE);
+        if (cached instanceof UserProfileDetailView profile && profileId.equals(profile.userProfileId())) {
+            return profile;
+        }
+        UserProfileDetailView profile = getProfile(profileId);
+        request.setAttribute(MULTI_FIRM_CONVERSION_PROFILE, profile);
+        return profile;
+    }
+
+    public UserProfileDetailView getCurrentProfile() {
+        HttpServletRequest request = requests.getObject();
+        Object cached = request.getAttribute(CURRENT_PROFILE);
+        if (cached instanceof UserProfileDetailView profile) {
+            return profile;
+        }
+        var profile = call((token, oid, cid) -> userDataApiClient.me(token, oid, cid));
+        if (profile == null || profile.userProfileId() == null || profile.userType() == null) {
+            throw unavailable();
+        }
+        request.setAttribute(CURRENT_PROFILE, profile);
         return profile;
     }
 

@@ -13,6 +13,7 @@ import org.springframework.web.client.RestClientException;
 import org.springframework.web.util.UriBuilder;
 import tools.jackson.databind.JsonNode;
 import uk.gov.justice.laa.datauserapi.contracts.request.BulkDeactivateFirmUsersRequest;
+import uk.gov.justice.laa.datauserapi.contracts.request.ConvertToMultiFirmRequest;
 import uk.gov.justice.laa.datauserapi.contracts.request.CreateUserAccountRequest;
 import uk.gov.justice.laa.datauserapi.contracts.request.DeleteUserRequest;
 import uk.gov.justice.laa.datauserapi.contracts.response.CommandResult;
@@ -310,6 +311,19 @@ public class LiveUserDataApiClient implements UserDataApiClient {
 
         return retrieve(userDataApiRestClient.post()
                 .uri("/api/v1/commands/users/delete")
+                .body(request), oboToken, cid)
+            .body(CommandResult.class);
+    }
+
+    @Override
+    public CommandResult convertUserToMultiFirm(String userAccessToken, String userOid, String correlationId,
+                                                 ConvertToMultiFirmRequest request) {
+        String cid = resolveCorrelationId(correlationId);
+        String oboToken = oboTokenService.acquireOboToken(userAccessToken, userOid);
+        logger.debug("Calling data API POST /commands/users/convert-to-multi-firm: correlationId={}", cid);
+
+        return retrieve(userDataApiRestClient.post()
+                .uri("/api/v1/commands/users/convert-to-multi-firm")
                 .body(request), oboToken, cid)
             .body(CommandResult.class);
     }

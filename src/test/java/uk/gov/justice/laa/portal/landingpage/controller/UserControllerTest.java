@@ -157,6 +157,7 @@ import uk.gov.justice.laa.portal.landingpage.service.OfficeService;
 import uk.gov.justice.laa.portal.landingpage.service.RoleAssignmentService;
 import uk.gov.justice.laa.portal.landingpage.service.UserAccountStatusService;
 import uk.gov.justice.laa.portal.landingpage.service.UserDeletionApiService;
+import uk.gov.justice.laa.portal.landingpage.service.UserMultiFirmConversionApiService;
 import uk.gov.justice.laa.portal.landingpage.service.UserReactivationRequestService;
 import uk.gov.justice.laa.portal.landingpage.service.UserService;
 import uk.gov.justice.laa.portal.landingpage.techservices.SendUserVerificationEmailResponse;
@@ -215,6 +216,8 @@ class UserControllerTest {
     private CreateUserApiService createUserApiService;
     @Mock
     private UserDeletionApiService userDeletionApiService;
+    @Mock
+    private UserMultiFirmConversionApiService userMultiFirmConversionApiService;
     private Model model;
     private FirmSearchForm firmSearchForm;
     private static final UUID CURRENT_USER_UUID = UUID.randomUUID();
@@ -233,7 +236,7 @@ class UserControllerTest {
                 appRoleService, appService, userAccountStatusService, notificationService,
                 userReactivationRequestService, uiLabelsProperties,
                 new StatusTagClassUtil(), userProfileQueryService, dataApiFeatureFlagService,
-                createUserApiService, userDeletionApiService);
+                createUserApiService, userDeletionApiService, userMultiFirmConversionApiService);
 
         userController.disableUserFeatureEnabled = true;
         lenient().when(accessControlService.getEnablementFlags(any()))
@@ -8408,7 +8411,7 @@ class UserControllerTest {
             assertThat(result).isEqualTo("convert-to-multi-firm/index");
             uk.gov.justice.laa.portal.landingpage.forms.ConvertToMultiFirmForm formInModel = (uk.gov.justice.laa.portal.landingpage.forms.ConvertToMultiFirmForm) model
                     .getAttribute("convertToMultiFirmForm");
-            assertThat(formInModel.isConvertToMultiFirm()).isTrue();
+            assertThat(formInModel.getConvertToMultiFirm()).isTrue();
         }
 
         @Test
@@ -8606,7 +8609,7 @@ class UserControllerTest {
             assertThat(result).isEqualTo("convert-to-multi-firm/index");
             Object errorMessage = model.getAttribute("errorMessage");
             assertThat(errorMessage).isNotNull();
-            assertThat(errorMessage.toString()).contains("Failed to convert user to multi-firm");
+            assertThat(errorMessage.toString()).isEqualTo("Unable to complete the conversion. Please try again later.");
             assertThat(model.getAttribute("user")).isEqualTo(user);
         }
 
@@ -8685,6 +8688,232 @@ class UserControllerTest {
             // Verify conversion was never attempted
             verify(userService, never()).convertToMultiFirmUser(anyString());
             verify(eventService, never()).logEvent(any());
+        }
+
+        @Test
+        void apiBackedGetUsesProfileAndReactivationPrecheckWithoutReadingLegacyUser() {
+            UUID profileId = UUID.randomUUID();
+            UserProfileDetailView profile = apiConversionProfile(profileId, UUID.randomUUID(), false,
+                    uk.gov.justice.laa.datauserapi.contracts.domain.UserAccountStatus.DEACTIVATED);
+            when(userMultiFirmConversionApiService.isEnabled()).thenReturn(true);
+            when(userProfileQueryService.getMultiFirmConversionProfile(profileId)).thenReturn(profile);
+            when(userReactivationRequestService.hasOpenReactivationRequestForProfile(profileId)).thenReturn(false);
+
+            String view = userController.convertToMultiFirm(profileId.toString(),
+                    new uk.gov.justice.laa.portal.landingpage.forms.ConvertToMultiFirmForm(), model,
+                    new MockHttpSession(), new RedirectAttributesModelMap());
+
+            assertThat(view).isEqualTo("convert-to-multi-firm/index");
+            var user = (uk.gov.justice.laa.portal.landingpage.dto.MultiFirmConversionUser) model.getAttribute("user");
+            assertThat(user.getId()).isEqualTo(profileId);
+            assertThat(user.getFullName()).isEqualTo("Target User");
+            verify(userReactivationRequestService).hasOpenReactivationRequestForProfile(profileId);
+            verify(userService, never()).getUserProfileById(anyString());
+        }
+
+        @Test
+        void apiBackedGetWithOpenReactivationRequestRedirectsToManageUser() {
+            UUID profileId = UUID.randomUUID();
+            when(userMultiFirmConversionApiService.isEnabled()).thenReturn(true);
+            when(userProfileQueryService.getMultiFirmConversionProfile(profileId)).thenReturn(apiConversionProfile(
+                    profileId, UUID.randomUUID(), false,
+                    uk.gov.justice.laa.datauserapi.contracts.domain.UserAccountStatus.DEACTIVATED));
+            when(userReactivationRequestService.hasOpenReactivationRequestForProfile(profileId)).thenReturn(true);
+            RedirectAttributesModelMap redirectAttributes = new RedirectAttributesModelMap();
+
+            String view = userController.convertToMultiFirm(profileId.toString(),
+                    new uk.gov.justice.laa.portal.landingpage.forms.ConvertToMultiFirmForm(), model,
+                    new MockHttpSession(), redirectAttributes);
+
+            assertThat(view).isEqualTo("redirect:/admin/users/manage/" + profileId);
+            assertThat(redirectAttributes.getFlashAttributes().get("errorMessage")).isEqualTo(
+                    "This user is deactivated. There is an open reactivation request. "
+                            + "The request must be closed before try convert the user to multi-firm user.");
+            verify(userService, never()).getUserProfileById(anyString());
+        }
+
+        @Test
+        void apiBackedGetAlreadyMultiFirmRedirectsWithoutShowingTheForm() {
+            UUID profileId = UUID.randomUUID();
+            when(userMultiFirmConversionApiService.isEnabled()).thenReturn(true);
+            when(userProfileQueryService.getMultiFirmConversionProfile(profileId)).thenReturn(apiConversionProfile(
+                    profileId, UUID.randomUUID(), true,
+                    uk.gov.justice.laa.datauserapi.contracts.domain.UserAccountStatus.ACTIVE));
+            RedirectAttributesModelMap redirectAttributes = new RedirectAttributesModelMap();
+
+            String view = userController.convertToMultiFirm(profileId.toString(),
+                    new uk.gov.justice.laa.portal.landingpage.forms.ConvertToMultiFirmForm(), model,
+                    new MockHttpSession(), redirectAttributes);
+
+            assertThat(view).isEqualTo("redirect:/admin/users/manage/" + profileId);
+            assertThat(redirectAttributes.getFlashAttributes().get("errorMessage"))
+                    .isEqualTo("This user is already a multi-firm user");
+            verify(userService, never()).getUserProfileById(anyString());
+        }
+
+        @Test
+        void apiBackedPostYesCallsConversionWithEntraObjectIdAndAuditsSuccess() {
+            UUID profileId = UUID.randomUUID();
+            UUID targetEntraOid = UUID.randomUUID();
+            UserProfileDetailView target = apiConversionProfile(profileId, targetEntraOid, false,
+                    uk.gov.justice.laa.datauserapi.contracts.domain.UserAccountStatus.ACTIVE);
+            UserProfileDetailView actor = apiConversionProfile(UUID.randomUUID(), UUID.randomUUID(), false,
+                    uk.gov.justice.laa.datauserapi.contracts.domain.UserAccountStatus.ACTIVE);
+            when(userMultiFirmConversionApiService.isEnabled()).thenReturn(true);
+            when(userProfileQueryService.getMultiFirmConversionProfile(profileId)).thenReturn(target);
+            when(userProfileQueryService.getCurrentProfile()).thenReturn(actor);
+            BindingResult bindingResult = Mockito.mock(BindingResult.class);
+            when(bindingResult.hasErrors()).thenReturn(false);
+            uk.gov.justice.laa.portal.landingpage.forms.ConvertToMultiFirmForm form =
+                    new uk.gov.justice.laa.portal.landingpage.forms.ConvertToMultiFirmForm();
+            form.setConvertToMultiFirm(true);
+            RedirectAttributesModelMap redirectAttributes = new RedirectAttributesModelMap();
+
+            String result = userController.convertToMultiFirmPost(profileId.toString(), form, bindingResult,
+                    new MockHttpSession(), authentication, redirectAttributes, model);
+
+            assertThat(result).isEqualTo("redirect:/admin/users/manage/" + profileId);
+            assertThat(redirectAttributes.getFlashAttributes().get("successMessage"))
+                    .isEqualTo("User has been successfully converted to a multi-firm user");
+            verify(userMultiFirmConversionApiService).convert(targetEntraOid);
+            verify(userService, never()).convertToMultiFirmUser(anyString());
+            ArgumentCaptor<ConvertToMultiFirmAuditEvent> auditEvent =
+                    ArgumentCaptor.forClass(ConvertToMultiFirmAuditEvent.class);
+            verify(eventService).logEvent(auditEvent.capture());
+            assertThat(auditEvent.getValue().getConvertedEntraOid()).isEqualTo(targetEntraOid);
+            assertThat(auditEvent.getValue().getConvertedUserId()).isEqualTo(profileId.toString());
+        }
+
+        @Test
+        void apiBackedPostNoDoesNotCallConversionCommand() {
+            UUID profileId = UUID.randomUUID();
+            when(userMultiFirmConversionApiService.isEnabled()).thenReturn(true);
+            when(userProfileQueryService.getMultiFirmConversionProfile(profileId)).thenReturn(
+                    apiConversionProfile(profileId, UUID.randomUUID(), false,
+                            uk.gov.justice.laa.datauserapi.contracts.domain.UserAccountStatus.ACTIVE));
+            BindingResult bindingResult = Mockito.mock(BindingResult.class);
+            when(bindingResult.hasErrors()).thenReturn(false);
+            uk.gov.justice.laa.portal.landingpage.forms.ConvertToMultiFirmForm form =
+                    new uk.gov.justice.laa.portal.landingpage.forms.ConvertToMultiFirmForm();
+            form.setConvertToMultiFirm(false);
+
+            assertThat(userController.convertToMultiFirmPost(profileId.toString(), form, bindingResult,
+                    new MockHttpSession(), authentication, new RedirectAttributesModelMap(), model))
+                    .isEqualTo("redirect:/admin/users/manage/" + profileId);
+
+            verify(userMultiFirmConversionApiService, never()).convert(any());
+            verify(userService, never()).convertToMultiFirmUser(anyString());
+            verifyNoInteractions(eventService);
+        }
+
+        @Test
+        void apiBackedConflictRedirectsWithGenericMessage() {
+            UUID profileId = UUID.randomUUID();
+            when(userMultiFirmConversionApiService.isEnabled()).thenReturn(true);
+            when(userProfileQueryService.getMultiFirmConversionProfile(profileId)).thenReturn(
+                    apiConversionProfile(profileId, UUID.randomUUID(), false,
+                            uk.gov.justice.laa.datauserapi.contracts.domain.UserAccountStatus.ACTIVE));
+            Mockito.doThrow(new UserDataApiClientException("private API details", 409))
+                    .when(userMultiFirmConversionApiService).convert(any());
+            BindingResult bindingResult = Mockito.mock(BindingResult.class);
+            when(bindingResult.hasErrors()).thenReturn(false);
+            uk.gov.justice.laa.portal.landingpage.forms.ConvertToMultiFirmForm form =
+                    new uk.gov.justice.laa.portal.landingpage.forms.ConvertToMultiFirmForm();
+            form.setConvertToMultiFirm(true);
+            RedirectAttributesModelMap redirectAttributes = new RedirectAttributesModelMap();
+
+            assertThat(userController.convertToMultiFirmPost(profileId.toString(), form, bindingResult,
+                    new MockHttpSession(), authentication, redirectAttributes, model))
+                    .isEqualTo("redirect:/admin/users/manage/" + profileId);
+            assertThat(redirectAttributes.getFlashAttributes().get("errorMessage"))
+                    .isEqualTo("This user can't be converted to a multi-firm user");
+            verify(eventService, never()).logEvent(any());
+        }
+
+        @Test
+        void apiBackedBadRequestShowsSafeErrorWithoutApiDetails() {
+            UUID profileId = UUID.randomUUID();
+            when(userMultiFirmConversionApiService.isEnabled()).thenReturn(true);
+            when(userProfileQueryService.getMultiFirmConversionProfile(profileId)).thenReturn(
+                    apiConversionProfile(profileId, UUID.randomUUID(), false,
+                            uk.gov.justice.laa.datauserapi.contracts.domain.UserAccountStatus.ACTIVE));
+            Mockito.doThrow(new UserDataApiClientException("private API details", 400))
+                    .when(userMultiFirmConversionApiService).convert(any());
+            BindingResult bindingResult = Mockito.mock(BindingResult.class);
+            when(bindingResult.hasErrors()).thenReturn(false);
+            uk.gov.justice.laa.portal.landingpage.forms.ConvertToMultiFirmForm form =
+                    new uk.gov.justice.laa.portal.landingpage.forms.ConvertToMultiFirmForm();
+            form.setConvertToMultiFirm(true);
+
+            assertThat(userController.convertToMultiFirmPost(profileId.toString(), form, bindingResult,
+                    new MockHttpSession(), authentication, new RedirectAttributesModelMap(), model))
+                    .isEqualTo("convert-to-multi-firm/index");
+            assertThat(model.getAttribute("errorMessage"))
+                    .isEqualTo("The conversion could not be completed. Check your answers and try again.");
+            verify(eventService, never()).logEvent(any());
+        }
+
+        @Test
+        void apiBackedValidationErrorDoesNotCallConversionCommand() {
+            UUID profileId = UUID.randomUUID();
+            when(userMultiFirmConversionApiService.isEnabled()).thenReturn(true);
+            when(userProfileQueryService.getMultiFirmConversionProfile(profileId)).thenReturn(
+                    apiConversionProfile(profileId, UUID.randomUUID(), false,
+                            uk.gov.justice.laa.datauserapi.contracts.domain.UserAccountStatus.ACTIVE));
+            BindingResult bindingResult = Mockito.mock(BindingResult.class);
+            when(bindingResult.hasErrors()).thenReturn(true);
+            uk.gov.justice.laa.portal.landingpage.forms.ConvertToMultiFirmForm form =
+                    new uk.gov.justice.laa.portal.landingpage.forms.ConvertToMultiFirmForm();
+
+            assertThat(userController.convertToMultiFirmPost(profileId.toString(), form, bindingResult,
+                    new MockHttpSession(), authentication, new RedirectAttributesModelMap(), model))
+                    .isEqualTo("convert-to-multi-firm/index");
+            verify(userMultiFirmConversionApiService, never()).convert(any());
+        }
+
+        @Test
+        void apiBackedMvcPostWithNoRadioSelectionRendersValidationErrorWithoutCommand() throws Exception {
+            UUID profileId = UUID.randomUUID();
+            when(userMultiFirmConversionApiService.isEnabled()).thenReturn(true);
+            when(userProfileQueryService.getMultiFirmConversionProfile(profileId)).thenReturn(apiConversionProfile(
+                    profileId, UUID.randomUUID(), false,
+                    uk.gov.justice.laa.datauserapi.contracts.domain.UserAccountStatus.ACTIVE));
+
+            MockMvcBuilders.standaloneSetup(userController).build()
+                    .perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                            .post("/admin/users/edit/{id}/convert-to-multi-firm", profileId))
+                    .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
+                            .view().name("convert-to-multi-firm/index"))
+                    .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
+                            .model().attributeHasFieldErrors("convertToMultiFirmForm", "convertToMultiFirm"));
+
+            verify(userMultiFirmConversionApiService, never()).convert(any());
+        }
+
+        @ParameterizedTest
+        @CsvSource({"502", "503", "504"})
+        void apiBackedProfileServiceFailureUsesGenericErrorPage(int statusCode) throws Exception {
+            UUID profileId = UUID.randomUUID();
+            when(userMultiFirmConversionApiService.isEnabled()).thenReturn(true);
+            when(userProfileQueryService.getMultiFirmConversionProfile(profileId))
+                    .thenThrow(new UserDataApiClientException("private API details", statusCode));
+
+            MockMvcBuilders.standaloneSetup(userController).build()
+                    .perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                            .get("/admin/users/edit/{id}/convert-to-multi-firm", profileId))
+                    .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().is5xxServerError())
+                    .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
+                            .view().name("errors/error-generic"))
+                    .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
+                            .model().attribute("errorMessage", "Unable to complete your request. Please try again later."));
+        }
+
+        private UserProfileDetailView apiConversionProfile(UUID profileId, UUID entraObjectId, boolean multiFirm,
+                uk.gov.justice.laa.datauserapi.contracts.domain.UserAccountStatus accountStatus) {
+            return new UserProfileDetailView(profileId, true,
+                    uk.gov.justice.laa.datauserapi.contracts.domain.UserType.EXTERNAL, "target@example.test",
+                    "Target User", "Firm", "12345", multiFirm, accountStatus, null, false, entraObjectId,
+                    true, false, List.of(), List.of());
         }
     }
 

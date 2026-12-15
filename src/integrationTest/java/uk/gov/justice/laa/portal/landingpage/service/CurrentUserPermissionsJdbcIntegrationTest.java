@@ -83,7 +83,7 @@ class CurrentUserPermissionsJdbcIntegrationTest {
         when(client.currentUserPermissions(eq("login-token"), eq("actor-oid"), anyString())).thenReturn(new CurrentUserPermissions(List.of("VIEW_EXTERNAL_USER")),
                 new CurrentUserPermissions(List.of("EDIT_EXTERNAL_USER")));
         var config = new CurrentUserPermissionsConfig(
-                new CurrentUserPermissionsService(authorizedClients, client), true);
+                new CurrentUserPermissionsService(authorizedClients, client), true, true, false, false);
         var mvc = MockMvcBuilders.standaloneSetup(new Pages())
                 .addFilters(sessions)
                 .addMappedInterceptors(new String[]{"/home"}, config)

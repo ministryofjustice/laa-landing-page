@@ -18,6 +18,13 @@ public class ConvertToMultiFirmAuditEvent extends AuditEvent {
         this.convertedEntraOid = UUID.fromString(convertedUser.getEntraOid());
     }
 
+    public ConvertToMultiFirmAuditEvent(CurrentUserDto currentUserDto, UUID convertedEntraOid, String id) {
+        super();
+        this.userId = currentUserDto.getUserId();
+        this.convertedUserId = id;
+        this.convertedEntraOid = convertedEntraOid;
+    }
+
     @Override
     public EventType getEventType() {
         return EventType.UPDATE_USER;
