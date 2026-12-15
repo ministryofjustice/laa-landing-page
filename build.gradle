@@ -73,6 +73,8 @@ configurations {
 
 // Fix vulns - remove when upgrades resolve these
 ext['logback.version'] = '1.6.5'
+ext['netty.version'] = '4.2.22.Final'
+ext['glassfish-jaxb.version'] = '4.0.10'
 
 dependencyManagement {
     dependencies {
