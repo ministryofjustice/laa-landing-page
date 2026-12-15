@@ -1,5 +1,7 @@
 package uk.gov.justice.laa.portal.landingpage.dto;
 
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -23,7 +25,11 @@ public class FirmDirectorySearchCriteria {
     private String search = "";
     private int size = 10;
     private int page = 1;
+    @NotNull
+    @Pattern(regexp = "name|code|type")
     private String sort = "name";
+    @NotNull
+    @Pattern(regexp = "(?i:asc|desc)")
     private String direction = "asc";
 
     public void setSelectedFirmType(String selectedFirmType) {

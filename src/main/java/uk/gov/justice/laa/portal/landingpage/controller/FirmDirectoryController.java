@@ -1,6 +1,7 @@
 package uk.gov.justice.laa.portal.landingpage.controller;
 
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -69,7 +70,7 @@ public class FirmDirectoryController {
     }
 
     @GetMapping()
-    public String displayAllFirmDirectory(@ModelAttribute FirmDirectorySearchCriteria criteria,
+    public String displayAllFirmDirectory(@Valid @ModelAttribute FirmDirectorySearchCriteria criteria,
                                           Model model) {
         if (!firmDirectoryEnabled) {
             return "redirect:/";
