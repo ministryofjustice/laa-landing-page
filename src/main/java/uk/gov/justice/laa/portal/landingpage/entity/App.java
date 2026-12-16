@@ -9,6 +9,7 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.Index;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -78,5 +79,9 @@ public class App extends BaseEntity {
     @ToString.Exclude
     @JsonIgnore
     private Set<AppRole> appRoles;
+
+    @Version
+    @Column(name = "version")
+    private Long version;
 
 }
