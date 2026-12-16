@@ -540,9 +540,9 @@ class AnnouncementControllerIntegrationTest extends BaseIntegrationTest {
                 .orElseThrow();
         Set<Permission> permissions = new HashSet<>(silasAdminRole.getPermissions());
         if (allowed) {
-            permissions.add(Permission.MANAGE_SILAS_ANNOUNCEMENTS);
+            permissions.add(Permission.MANAGE_SERVICE_ANNOUNCEMENTS);
         } else {
-            permissions.remove(Permission.MANAGE_SILAS_ANNOUNCEMENTS);
+            permissions.remove(Permission.MANAGE_SERVICE_ANNOUNCEMENTS);
         }
         silasAdminRole.setPermissions(permissions);
         appRoleRepository.saveAndFlush(silasAdminRole);

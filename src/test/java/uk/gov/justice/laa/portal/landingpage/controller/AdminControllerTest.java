@@ -143,7 +143,7 @@ class AdminControllerTest {
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void testShowAdministration_setsAnnouncementPermission(boolean permitted) {
-        when(accessControlService.authenticatedUserHasPermission(Permission.MANAGE_SILAS_ANNOUNCEMENTS))
+        when(accessControlService.authenticatedUserHasPermission(Permission.MANAGE_SERVICE_ANNOUNCEMENTS))
                 .thenReturn(permitted);
         when(appService.getAllLaaApps()).thenReturn(List.of());
 
@@ -151,7 +151,7 @@ class AdminControllerTest {
 
         assertThat(view).isEqualTo("silas-administration/administration");
         assertThat(model.getAttribute("canManageSilasAnnouncements")).isEqualTo(permitted);
-        verify(accessControlService).authenticatedUserHasPermission(Permission.MANAGE_SILAS_ANNOUNCEMENTS);
+        verify(accessControlService).authenticatedUserHasPermission(Permission.MANAGE_SERVICE_ANNOUNCEMENTS);
     }
 
     @Test
@@ -3185,7 +3185,7 @@ class AdminControllerTest {
             // Given: roles
             List<AppRoleAdminDto> mockRoles = createMockRoles();
             when(appRoleService.getAllLaaAppRoles()).thenReturn(mockRoles);
-            when(accessControlService.authenticatedUserHasPermission(Permission.MANAGE_SILAS_ANNOUNCEMENTS))
+            when(accessControlService.authenticatedUserHasPermission(Permission.MANAGE_SERVICE_ANNOUNCEMENTS))
                     .thenReturn(true);
 
             // When
@@ -3223,7 +3223,7 @@ class AdminControllerTest {
             verify(appService, times(1)).synchronizeAndGetApplicationsFromTechServices(currentUser, userProfileDto);
             verify(appRoleService, times(1)).getAllLaaAppRoles();
             verify(accessControlService, times(1)).authenticatedUserHasPermission(Permission.TRIGGER_LAA_APP_SYNC);
-            verify(accessControlService, times(1)).authenticatedUserHasPermission(Permission.MANAGE_SILAS_ANNOUNCEMENTS);
+            verify(accessControlService, times(1)).authenticatedUserHasPermission(Permission.MANAGE_SERVICE_ANNOUNCEMENTS);
             verifyNoMoreInteractions(appService, appRoleService, accessControlService, loginService);
         }
 

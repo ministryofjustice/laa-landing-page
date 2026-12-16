@@ -1,0 +1,34 @@
+databaseChangeLog:
+  - changeSet:
+      id: announcement-permission-role-creation
+      author: kenneth.lai
+      comment: "Create new permission and role for announcement set up"
+      changes:
+        - sql:
+            dbms: postgresql
+            sql: |
+              INSERT INTO app_role (app_id, id, name, description, user_type_restriction, authz_role, role_identifier, legacy_sync, ordinal, firm_type_restriction)
+              SELECT (SELECT id FROM app WHERE name = 'SILAS System Administration'),
+                     gen_random_uuid(),
+                     'Service Announcement Manager',
+                     'Allows authorised users to manage announcements displayed on the unauthenticated Legal Aid Services landing page.',
+                     ARRAY['INTERNAL'],
+                     true,
+                     'Service Announcement Manager',
+                     false,
+                     0,
+                     NULL
+              WHERE NOT EXISTS (
+                SELECT 1 FROM app_role WHERE name = 'Service Announcement Manager'
+              );
+        - sql:
+            dbms: postgresql
+            sql: "INSERT INTO role_permission (app_role_id, permission) VALUES ((SELECT id FROM app_role WHERE name = 'Service Announcement Manager'), 'MANAGE_SERVICE_ANNOUNCEMENTS')"
+
+      rollback:
+        - sql:
+            dbms: postgresql
+            sql: "DELETE FROM role_permission WHERE app_role_id = (SELECT id FROM app_role WHERE name = 'Service Announcement Manager');"
+        - sql:
+            dbms: postgresql
+            sql: "DELETE FROM app_role WHERE name = 'Service Announcement Manager';"

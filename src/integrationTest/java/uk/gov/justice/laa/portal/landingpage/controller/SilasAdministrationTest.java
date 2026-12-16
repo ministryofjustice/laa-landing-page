@@ -62,7 +62,7 @@ public class SilasAdministrationTest extends RoleBasedAccessIntegrationTest {
 
         try {
             Set<Permission> permissionsWithoutAnnouncementManagement = new HashSet<>(originalPermissions);
-            permissionsWithoutAnnouncementManagement.remove(Permission.MANAGE_SILAS_ANNOUNCEMENTS);
+            permissionsWithoutAnnouncementManagement.remove(Permission.MANAGE_SERVICE_ANNOUNCEMENTS);
             silasAdminRole.setPermissions(permissionsWithoutAnnouncementManagement);
             appRoleRepository.saveAndFlush(silasAdminRole);
 
@@ -74,7 +74,7 @@ public class SilasAdministrationTest extends RoleBasedAccessIntegrationTest {
                     .doesNotContain("Manage announcements");
 
             Set<Permission> permissionsWithAnnouncementManagement = new HashSet<>(permissionsWithoutAnnouncementManagement);
-            permissionsWithAnnouncementManagement.add(Permission.MANAGE_SILAS_ANNOUNCEMENTS);
+            permissionsWithAnnouncementManagement.add(Permission.MANAGE_SERVICE_ANNOUNCEMENTS);
             silasAdminRole.setPermissions(permissionsWithAnnouncementManagement);
             appRoleRepository.saveAndFlush(silasAdminRole);
 

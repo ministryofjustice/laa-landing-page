@@ -21,7 +21,8 @@ public enum AuthzRole {
     SECURITY_RESPONSE("Security Response", AuthzRoleType.PRIVILEGED),
     MULTI_FIRM_DELEGATION("Multi-firm Delegation", AuthzRoleType.LAA),
     AUDIT_EXPORT("Audit Export", AuthzRoleType.LAA),
-    EXTERNAL_USER_SUPPORT("External User Support", AuthzRoleType.LAA);
+    EXTERNAL_USER_SUPPORT("External User Support", AuthzRoleType.LAA),
+    SILAS_SYSTEM_ADMIN("SILAS System Administration", AuthzRoleType.LAA);
     private final String roleName;
     private final AuthzRoleType authzRoleType;
 
