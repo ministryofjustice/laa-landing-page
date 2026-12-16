@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import uk.gov.justice.laa.portal.landingpage.dto.ClaimEnrichmentRequest;
 import uk.gov.justice.laa.portal.landingpage.dto.ClaimEnrichmentResponse;
+import uk.gov.justice.laa.portal.landingpage.dto.EntraUserPayloadDto;
 import uk.gov.justice.laa.portal.landingpage.service.ClaimEnrichmentService;
 
 /**
@@ -74,11 +75,7 @@ public class ClaimEnrichmentController {
         log.info("Received claim enrichment request for user with entra oid: {}", userId);
 
         ClaimEnrichmentResponse response = claimEnrichmentService.enrichClaim(request);
-        log.info("Successfully processed claim enrichment for user with entra oid: {}, response {}", userId, response);
-        if (response.getData() != null && response.getData().getActions() != null) {
-            response.getData().getActions().forEach(action ->
-                    log.info("Mapped claims for user with entra oid: {}: {}", userId, action.getClaims()));
-        }
+        log.info("Successfully processed claim enrichment for user with entra oid: {}", userId);
 
         return ResponseEntity.ok(response);
     }
