@@ -41,7 +41,7 @@ import uk.gov.justice.laa.portal.landingpage.service.AnnouncementService;
 public class AnnouncementApiController {
 
     private static final String MANAGE_ANNOUNCEMENTS = "@accessControlService.authenticatedUserHasPermission("
-            + "T(uk.gov.justice.laa.portal.landingpage.entity.Permission).MANAGE_SILAS_ANNOUNCEMENTS)";
+            + "T(uk.gov.justice.laa.portal.landingpage.entity.Permission).MANAGE_SERVICE_ANNOUNCEMENTS)";
 
     private final AnnouncementService announcementService;
 

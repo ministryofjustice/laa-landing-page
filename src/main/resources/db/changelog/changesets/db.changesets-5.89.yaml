@@ -24,8 +24,26 @@ databaseChangeLog:
         - sql:
             dbms: postgresql
             sql: "INSERT INTO role_permission (app_role_id, permission) VALUES ((SELECT id FROM app_role WHERE name = 'Service Announcement Manager'), 'MANAGE_SERVICE_ANNOUNCEMENTS')"
+        - sql:
+            dbms: postgresql
+            sql: |
+              INSERT INTO role_assignment (assignable_role_id, assigning_role_id)
+              SELECT (SELECT id FROM app_role WHERE name = 'Service Announcement Manager'),
+                     (SELECT id FROM app_role WHERE name = 'SILAS System Administration')
+              WHERE NOT EXISTS (
+                SELECT 1 FROM role_assignment ra
+                WHERE ra.assignable_role_id = (SELECT id FROM app_role WHERE name = 'Service Announcement Manager')
+                  AND ra.assigning_role_id = (SELECT id FROM app_role WHERE name = 'SILAS System Administration')
+              );
+      
 
       rollback:
+        - sql:
+            dbms: postgresql
+            sql: |
+              DELETE FROM role_assignment
+              WHERE assignable_role_id = (SELECT id FROM app_role WHERE name = 'Service Announcement Manager')
+                AND assigning_role_id = (SELECT id FROM app_role WHERE name = 'SILAS System Administration');
         - sql:
             dbms: postgresql
             sql: "DELETE FROM role_permission WHERE app_role_id = (SELECT id FROM app_role WHERE name = 'Service Announcement Manager');"

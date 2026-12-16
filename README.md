@@ -180,7 +180,7 @@ http://localhost:8080
 
 `GET /laa/announcements` and `GET /laa/announcements/{id}` require a signed-in browser session, but not the announcement-management permission. They return active and queued announcements, including those with a future start time. Announcements are excluded once their expiry time is reached; an expired or unknown ID returns 404. The list is ordered by severity, then most recent start time. The public start page continues to display only active announcements without signing in.
 
-`POST /laa/announcements`, `PATCH /laa/announcements/{id}` and `DELETE /laa/announcements/{id}` use the existing browser session authentication and require `MANAGE_SILAS_ANNOUNCEMENTS` and a valid CSRF token. The browser management page uses the same permission. Bearer-token authentication for these API routes is not currently implemented.
+`POST /laa/announcements`, `PATCH /laa/announcements/{id}` and `DELETE /laa/announcements/{id}` use the existing browser session authentication and require `MANAGE_SERVICE_ANNOUNCEMENTS` and a valid CSRF token. The browser management page uses the same permission. Bearer-token authentication for these API routes is not currently implemented.
 
 On success, POST returns HTTP 201, a `Location` header for the created announcement, and a JSON body such as:
 

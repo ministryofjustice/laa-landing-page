@@ -24,7 +24,7 @@ import uk.gov.justice.laa.portal.landingpage.service.AnnouncementService;
 
 @Controller
 @RequiredArgsConstructor
-@PreAuthorize("@accessControlService.authenticatedUserHasPermission(T(uk.gov.justice.laa.portal.landingpage.entity.Permission).MANAGE_SILAS_ANNOUNCEMENTS)")
+@PreAuthorize("@accessControlService.authenticatedUserHasPermission(T(uk.gov.justice.laa.portal.landingpage.entity.Permission).MANAGE_SERVICE_ANNOUNCEMENTS)")
 public class AnnouncementController {
 
     private static final int PAGE_SIZE = 10;
