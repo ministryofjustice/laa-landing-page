@@ -79,7 +79,6 @@ databaseChangeLog:
                 WHERE ra.assignable_role_id = (SELECT id FROM app_role WHERE name = 'Service Announcement Manager')
                   AND ra.assigning_role_id = (SELECT id FROM app_role WHERE name = 'SILAS System Administration')
               );
-      
 
       rollback:
         - dropTable:
