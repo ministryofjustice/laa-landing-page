@@ -84,15 +84,17 @@ dependencyManagement {
             entry 'tomcat-embed-el'
             entry 'tomcat-embed-websocket'
         }
-        dependencySet(group: 'tools.jackson.core', version: '3.3.0') {
+        dependencySet(group: 'tools.jackson.core', version: '3.3.1') {
             entry 'jackson-core'
             entry 'jackson-databind'
         }
-        dependencySet(group: 'com.fasterxml.jackson.core', version: '2.23.0') {
+        dependencySet(group: 'com.fasterxml.jackson.core', version: '2.23.1') {
             entry 'jackson-core'
             entry 'jackson-databind'
         }
         dependency 'com.fasterxml.jackson.core:jackson-annotations:2.22'
+        // Snyk: upgrade the Guava copy shaded into GraphQL Java.
+        dependency 'com.graphql-java:graphql-java:25.2'
         // Snyk: ReDoS fixed in 1.67.0; keep API and context versions aligned.
         dependencySet(group: 'io.opentelemetry', version: '1.68.0') {
             entry 'opentelemetry-api'
