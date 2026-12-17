@@ -25,9 +25,11 @@ import org.springframework.security.oauth2.client.JdbcOAuth2AuthorizedClientServ
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClientService;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 import org.springframework.security.oauth2.client.web.DefaultOAuth2AuthorizationRequestResolver;
-import org.springframework.security.oauth2.client.web.HttpSessionOAuth2AuthorizedClientRepository;
 import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestResolver;
+import org.springframework.security.oauth2.client.web.HttpSessionOAuth2AuthorizedClientRepository;
 import org.springframework.security.oauth2.client.web.OAuth2LoginAuthenticationFilter;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
 import org.springframework.security.web.SecurityFilterChain;
@@ -59,19 +61,27 @@ public class SecurityConfig {
     private final UserDisabledFilter userDisabledFilter;
     private final FirmDisabledFilter firmDisabledFilter;
     private final CustomAuthenticationSuccessHandler customAuthenticationSuccessHandler;
+    private final StepUpAuthenticationFilter stepUpAuthenticationFilter;
 
     @Value("${feature.flag.manage-users.data-api:false}")
     private boolean manageUsersDataApiEnabled;
 
+    @Value("${spring.security.oauth2.client.registration.azure.scope:openid,profile,email}")
+    private String azureScopes;
+
+    @Value("${step-up.resource.scope:}")
+    private String stepUpResourceScope;
+
     public SecurityConfig(AuthzOidcUserDetailsService authzOidcUserDetailsService, CustomLogoutHandler logoutHandler, Environment environment,
                           UserDisabledFilter userDisabledFilter, FirmDisabledFilter firmDisabledFilter,
-                         CustomAuthenticationSuccessHandler customAuthenticationSuccessHandler) {
+                         CustomAuthenticationSuccessHandler customAuthenticationSuccessHandler, StepUpAuthenticationFilter stepUpAuthenticationFilter) {
         this.authzOidcUserDetailsService = authzOidcUserDetailsService;
         this.logoutHandler = logoutHandler;
         this.environment = environment;
         this.userDisabledFilter = userDisabledFilter;
         this.firmDisabledFilter = firmDisabledFilter;
         this.customAuthenticationSuccessHandler = customAuthenticationSuccessHandler;
+        this.stepUpAuthenticationFilter = stepUpAuthenticationFilter;
     }
 
     @Bean
@@ -92,6 +102,27 @@ public class SecurityConfig {
         authorizationRequestResolver.setAuthorizationRequestCustomizer(customizer -> {
             Map<String, Object> additionalParameters = new HashMap<>();
             additionalParameters.put("prompt", "select_account");
+
+            Object requestAttributes = RequestContextHolder.getRequestAttributes();
+            if (requestAttributes instanceof ServletRequestAttributes servletAttributes) {
+                var session = servletAttributes.getRequest().getSession(false);
+                if (session != null) {
+                    Object stepUpClaims = session.getAttribute(StepUpAuthenticationFilter.STEP_UP_CLAIMS);
+                    if (stepUpClaims instanceof String claims) {
+                        additionalParameters.put("claims", claims);
+                    }
+
+                    if (Boolean.TRUE.equals(session.getAttribute(
+                            StepUpAuthenticationFilter.STEP_UP_CHALLENGE_PENDING))
+                            && stepUpResourceScope != null
+                            && !stepUpResourceScope.isBlank()) {
+                        String scopes = azureScopes.replace(',', ' ').trim();
+                        additionalParameters.put("scope",
+                                scopes + " " + stepUpResourceScope.trim());
+                    }
+                }
+            }
+
             customizer.additionalParameters(additionalParameters);
         });
 
@@ -150,6 +181,7 @@ public class SecurityConfig {
         ).addFilterAfter(new CsrfCookieFilter(), CsrfFilter.class)
                 .addFilterAfter(userDisabledFilter, OAuth2LoginAuthenticationFilter.class)
                 .addFilterAfter(firmDisabledFilter, UserDisabledFilter.class)
+                .addFilterAfter(stepUpAuthenticationFilter, FirmDisabledFilter.class)
                 .authorizeHttpRequests((authorize) -> {
                     if (manageUsersDataApiEnabled) {
                         authorize.requestMatchers(HttpMethod.GET, "/admin/users/manage/{id}")
@@ -166,7 +198,7 @@ public class SecurityConfig {
                 .hasAnyAuthority(Permission.ADMIN_PERMISSIONS)
                 .requestMatchers("/admin/multi-firm/user/**")
                 .hasAnyAuthority(Permission.DELEGATE_FIRM_ACCESS_PERMISSIONS)
-                .requestMatchers("/", "/login", "/logout-success", "/cookies", "/accessibility", "/start",
+                .requestMatchers("/", "/login", "/logout-success", "/step-up-failed", "/cookies", "/accessibility", "/start",
                         "/help", "/css/**", "/js/**", "/assets/**", "/actuator/health", "/playwright/login", "/error")
                 .permitAll()
                 .requestMatchers("/actuator/**")
@@ -247,11 +279,6 @@ public class SecurityConfig {
     @Bean
     public PostgreSqlJdbcHttpSessionCustomizer jdbcHttpSessionCustomizer() {
         return new PostgreSqlJdbcHttpSessionCustomizer();
-    }
-
-    @Bean
-    public HttpSessionOAuth2AuthorizedClientRepository authorizedClientRepository() {
-        return new HttpSessionOAuth2AuthorizedClientRepository();
     }
 
     public class PostgreSqlJdbcHttpSessionCustomizer

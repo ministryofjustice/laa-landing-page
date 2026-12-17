@@ -36,8 +36,9 @@ import uk.gov.justice.laa.portal.landingpage.service.CustomLogoutHandler;
 import uk.gov.justice.laa.portal.landingpage.service.LoginService;
 
 @SpringBootTest(classes = TestController.class)
-@Import({SecurityConfig.class, DevJwtDecoderConfig.class, SecurityConfigTest.OauthClientTestConfig.class,
-    SecurityConfigTest.PublicPagesTestController.class})
+@Import({SecurityConfig.class, StepUpAuthenticationConfig.class,
+    OAuth2AuthorizedClientRepositoryConfig.class, DevJwtDecoderConfig.class,
+    SecurityConfigTest.OauthClientTestConfig.class, SecurityConfigTest.PublicPagesTestController.class})
 @ActiveProfiles("test")
 class SecurityConfigTest {
 

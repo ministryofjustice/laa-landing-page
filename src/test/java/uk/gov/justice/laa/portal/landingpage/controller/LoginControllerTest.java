@@ -581,4 +581,16 @@ class LoginControllerTest {
             assertThat(model.getAttribute("hasSilasAdminRole")).isEqualTo(false);
         }
     }
+
+    @Test
+    void whenStepUpChallengeFails_thenReturnsExplicitFailurePage() {
+        Model model = new ConcurrentModel();
+
+        String result = controller.stepUpFailed(model);
+
+        assertThat(result).isEqualTo("step-up-failed");
+        assertThat(model.getAttribute("stepUpFailureTitle"))
+                .isEqualTo("We could not confirm your identity");
+        assertThat(model.getAttribute("stepUpFailureMessage")).isNotNull();
+    }
 }

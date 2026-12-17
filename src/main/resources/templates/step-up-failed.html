@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en" th:replace="~{layout :: layout(
+      title=~{::title},
+      mainContent=~{::#main-content},
+      pageCategory=${'error'})}" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <title th:text="${stepUpFailureTitle}">We could not confirm your identity</title>
+</head>
+<body>
+    <main class="govuk-main-wrapper govuk-main-wrapper--l" id="main-content" role="main">
+        <div class="govuk-grid-row">
+            <div class="govuk-grid-column-two-thirds">
+                <h1 class="govuk-heading-l" th:text="${stepUpFailureTitle}">
+                    We could not confirm your identity
+                </h1>
+
+                <p class="govuk-body" th:text="${stepUpFailureMessage}">
+                    The additional authentication challenge was not completed. You have not been authorised to continue.
+                </p>
+
+                <div class="govuk-button-group">
+                    <a href="/home" class="govuk-button">Go to homepage</a>
+                    <a href="/logout" class="govuk-link">Sign out</a>
+                </div>
+            </div>
+        </div>
+    </main>
+</body>
+</html>

@@ -16,6 +16,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.oauth2.client.web.OAuth2AuthorizedClientRepository;
 
 import uk.gov.justice.laa.portal.landingpage.service.LoginService;
 
@@ -35,11 +36,14 @@ class CustomAuthenticationSuccessHandlerTest {
     @Mock
     private Authentication authentication;
 
+    @Mock
+    private OAuth2AuthorizedClientRepository authorizedClientRepository;
+
     private CustomAuthenticationSuccessHandler handler;
 
     @BeforeEach
     void setUp() {
-        handler = new CustomAuthenticationSuccessHandler(loginService);
+        handler = new CustomAuthenticationSuccessHandler(loginService, authorizedClientRepository);
     }
 
     @Test
