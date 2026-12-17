@@ -2,7 +2,7 @@
 
 A diagnostic Entra OIDC client for **DEV and TEST only**. A tester signs in with Entra and the page shows the ID token and access token Entra issued, whether each part is valid, and which SiLAS claims were added by enrichment. Nothing is stored and there is no database.
 
-It is a separate Gradle subproject of this repository, with its own jar, Dockerfile, manifests and workflows. It must never be deployed to production: a PR check (`sso_test_prod_guard.yml`) fails if a production workflow references it.
+It is a separate Gradle subproject of this repository, with its own jar and Dockerfile. It must never be deployed to production.
 
 **Synthetic data only.** The page displays real claims for whoever signs in. Do not deploy it to an environment that holds real user data.
 
@@ -73,43 +73,7 @@ Tests and checkstyle: `./gradlew :sso-test-app:build`. The jar is `sso-test-app/
 
 ## Deployment
 
-Workflows: [`deploy_sso_test_dev.yml`](../.github/workflows/deploy_sso_test_dev.yml) (`main` to DEV) and [`deploy_sso_test_test.yml`](../.github/workflows/deploy_sso_test_test.yml) (`test` to TEST). They reuse the existing GitHub Environments (`development`, `test`) and their `ECR_ROLE_TO_ASSUME`, `ECR_REGION`, `KUBE_*` and `ENV_NAME` settings.
-
-- Triggered by a push with a path filter on `sso-test-app/**`, `deployments-sso-test/**` and the root Gradle files. `promote_to_test.yml` pushes to `test`, but the filter only matches if the promotion touched those paths. After one that did not, or for the first deploy, run the TEST workflow manually with `workflow_dispatch` on the `test` branch.
-- The image is tagged `sso-test-<commit sha>` only, so it cannot clash with landing page tags in a shared ECR repository. Nothing deploys by a moving tag.
-- The workflows render `deployments-sso-test/templates/` into a temporary folder and apply that. Do not reuse `deployments/`: the landing page workflows apply and delete everything in it.
-- One replica with `Recreate` strategy. Sessions are in memory, so a restart signs testers out. Do not add a shared session store.
-- Dedicated ServiceAccount with no IRSA annotation and no mounted token. The pod does not use the RDS secret or any other landing page secret.
-
-### GitHub Environment settings (per environment)
-
-| Name | Kind | Purpose |
-|---|---|---|
-| `SSO_TEST_HOST` | secret | Hostname for the ingress. |
-| `SSO_TEST_INGRESS_CLASS_NAME` | variable | Ingress class. Use the Cloud Platform internal class. |
-| `SSO_TEST_ALLOWED_OIDS` | variable | Comma-separated OIDs for `ALLOWED_OIDS`. |
-| `SSO_TEST_ECR_REPOSITORY` | variable, optional | Defaults to `ECR_REPOSITORY`. |
-| `SSO_TEST_LOG_LEVEL` | variable, optional | Defaults to `INFO`. `DEBUG` is acceptable in DEV. |
-| `SSO_TEST_AZURE_CLIENT_SCOPES` | variable, optional | Defaults to `openid,profile,email`. |
-| `SSO_TEST_PATH`, `SSO_TEST_CONTEXT_PATH`, `SSO_TEST_ALLOWED_SOURCE_RANGES` | variables, path mode only | See below. |
-
-### Kubernetes secrets (per namespace, created by hand)
-
-```
-kubectl -n <namespace> create secret generic sso-test-app-entra \
-  --from-literal=AZURE_CLIENT_ID=... \
-  --from-literal=AZURE_CLIENT_SECRET=... \
-  --from-literal=AZURE_TENANT_ID=... \
-  --from-literal=BASE_URL=https://<host>
-```
-
-The ingress also expects a TLS secret named `sso-test-app-tls` for the host.
-
-### Hostname: subdomain or path
-
-**Default: its own host** (for example a subdomain of the SiLAS host) on the internal ingress class. This needs a certificate for the host, and keeps token display off the admin app's origin.
-
-**Fallback: a path on a host another ingress already owns** (for example `https://<silas host>/sso-test`). Set `SSO_TEST_PATH=/sso-test`, `SSO_TEST_CONTEXT_PATH=/sso-test`, make `BASE_URL` include the path, and set `SSO_TEST_ALLOWED_SOURCE_RANGES`. The workflow then uses `ingress-path.yml`, which has no TLS block or DNS annotations. Be aware that this shares an origin with the other app. The host's DNS points at the other ingress' load balancer, so an ingress under a different class is unlikely to be reachable. Treat the source-range allowlist as the only network control, and get sign-off for the shared origin.
+This repository no longer contains deployment workflows or Kubernetes manifests for the app. Provide the app's configuration (see above) through whatever deployment mechanism is used elsewhere. Sessions are in memory, so run a single replica; a restart signs testers out. Do not add a shared session store, and do not give the pod access to landing page secrets.
 
 ## Setup checklist per environment
 
@@ -117,13 +81,12 @@ Most of this is owned outside the dev team.
 
 1. **Entra (DEV: Entra team, with the dev team as owners. TEST: Terraform).** Create the app registration (web platform, redirect URI `https://<host>/login/oauth2/code/azure`, permissions `openid`, `profile`, `email` only), attach the custom authentication extension pointing at that environment's SiLAS `/api/v1/claims/enrich`, and configure custom claims or claims mapping as for other LAA apps. Confirm `requestedAccessTokenVersion`. Check the enrich request reaches the intended SiLAS.
 2. **SiLAS.** Register the app's `appId`, enable it, add at least one role, and create synthetic test users with an active profile and role (plus a firm and legacy user ID for external users). A new app synced from Tech Services is created disabled.
-3. **Cloud Platform.** ECR repository or tag convention, hostname, certificate, internal ingress class name, namespace quota for one more pod, and confirmation that the `KUBE_TOKEN` ServiceAccount can create the resources.
-4. **GitHub and Kubernetes.** Set the settings and secret above.
-5. **Verify.** Run the workflow, sign in as an allowed tester, and confirm the SiLAS claims appear. If they do not, the page lists the likely causes.
+3. **Hosting.** Image registry, hostname, certificate and ingress for the app.
+4. **Verify.** Sign in as an allowed tester, and confirm the SiLAS claims appear. If they do not, the page lists the likely causes.
 
 ## Secret rotation
 
-The Entra client secret is currently a secret, not a certificate (certificates are planned). Name an owner, set an expiry reminder 30 days ahead, and rotate by creating the new secret in Entra, updating `sso-test-app-entra`, and restarting the deployment: `kubectl -n <namespace> rollout restart deployment sso-test-app`.
+The Entra client secret is currently a secret, not a certificate (certificates are planned). Name an owner, set an expiry reminder 30 days ahead, and rotate by creating the new secret in Entra, updating the app's `AZURE_CLIENT_SECRET`, and restarting the app.
 
 ## Not included
 
