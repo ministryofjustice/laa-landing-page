@@ -82,7 +82,7 @@ jobs:
         env:
           GITHUB_ACTOR: ${{ github.actor }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PACKAGES_READ_USERNAME: ${{ secrets.PACKAGES_READ_USERNAME }}
+          PACKAGES_READ_USERNAME: ${{ secrets.PACKAGES_READ_USERNAME || vars.PACKAGES_READ_USERNAME }}
           PACKAGES_READ_TOKEN: ${{ secrets.PACKAGES_READ_TOKEN }}
 
       - name: Download JAR
@@ -113,7 +113,7 @@ jobs:
         continue-on-error: true
         env:
           JAVA_HOME: ''
-          PACKAGES_READ_USERNAME: ${{ secrets.PACKAGES_READ_USERNAME }}
+          PACKAGES_READ_USERNAME: ${{ secrets.PACKAGES_READ_USERNAME || vars.PACKAGES_READ_USERNAME }}
           PACKAGES_READ_TOKEN: ${{ secrets.PACKAGES_READ_TOKEN }}
         with:
           command: test --sarif

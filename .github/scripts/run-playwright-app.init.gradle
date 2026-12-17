@@ -18,4 +18,7 @@ gradle.projectsEvaluated {
 
     task.systemProperty('server.port', '8080')
     task.systemProperty('spring.jpa.show-sql', 'false')
+    task.setEnvironment(System.getenv().findAll { name, _ ->
+        !['GITHUB_ACTOR', 'GITHUB_TOKEN', 'PACKAGES_READ_USERNAME', 'PACKAGES_READ_TOKEN'].contains(name)
+    })
 }
