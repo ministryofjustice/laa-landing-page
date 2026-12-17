@@ -82,7 +82,7 @@ spec:
           automountServiceAccountToken: false # IRSA injects its own token volume; the default k8s API token isn't needed
           containers:
             - name: rds-backup-check
-              image: public.ecr.aws/lambda/python:3.15@sha256:e86a91ddbd21c9aeff009fb1f7410f40a71fc615ca21dee97423b5df55ea0670 # ships boto3 pre-installed; entrypoint overridden below
+              image: public.ecr.aws/lambda/python:3.15@sha256:4a2544608b565887012535ceafb6fdcfaf4261c79c73bef8d85c6c3cd023e148 # ships boto3 pre-installed; entrypoint overridden below
               imagePullPolicy: Always
               resources:
                 limits:
