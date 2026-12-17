@@ -1,0 +1,20 @@
+databaseChangeLog:
+  - changeSet:
+      id: 20261216-1-add-app-version-column
+      author: josh-halladey
+      dbms: postgresql
+      comment: "Add version column to app table to support optimistic
+        locking for the @Version field added to the App entity in
+        laa-data-user-api (app reorder feature)."
+      changes:
+        - sql:
+            dbms: postgresql
+            sql: >
+              ALTER TABLE app
+                ADD COLUMN version BIGINT NOT NULL DEFAULT 0;
+      rollback:
+        - sql:
+            dbms: postgresql
+            sql: >
+              ALTER TABLE app
+                DROP COLUMN version;

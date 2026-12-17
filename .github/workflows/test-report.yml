@@ -52,6 +52,8 @@ jobs:
         env:
           GITHUB_ACTOR: ${{ secrets.GITHUB_ACTOR }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PACKAGES_READ_USERNAME: ${{ vars.PACKAGES_READ_USERNAME }}
+          PACKAGES_READ_TOKEN: ${{ secrets.PACKAGES_READ_TOKEN }}
           AZURE_TENANT_ID: ${{ secrets.TEST_TENANT_ID }}
 
 
@@ -219,3 +221,8 @@ jobs:
       - name: Run IntegrationTest
         run: |
           ./gradlew integrationTest
+        env:
+          GITHUB_ACTOR: ${{ secrets.GITHUB_ACTOR }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PACKAGES_READ_USERNAME: ${{ vars.PACKAGES_READ_USERNAME }}
+          PACKAGES_READ_TOKEN: ${{ secrets.PACKAGES_READ_TOKEN }}

@@ -123,8 +123,10 @@ jobs:
 
       - name: Start the app (playwright profile)
         env:
-          GITHUB_ACTOR: ${{ secrets.GITHUB_ACTOR }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_ACTOR: ${{ vars.PACKAGES_READ_USERNAME }}
+          GITHUB_TOKEN: ${{ secrets.PACKAGES_READ_TOKEN }}
+          PACKAGES_READ_USERNAME: ${{ vars.PACKAGES_READ_USERNAME }}
+          PACKAGES_READ_TOKEN: ${{ secrets.PACKAGES_READ_TOKEN }}
           AZURE_TENANT_ID: ${{ secrets.TEST_TENANT_ID }}
           SPRING_DATASOURCE_URL: jdbc:postgresql://localhost:5432/laa_portal_test
           SPRING_DATASOURCE_USERNAME: root
