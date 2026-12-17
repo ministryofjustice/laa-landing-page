@@ -31,6 +31,10 @@ on:
         required: false
       MY_GITHUB_TOKEN:
         required: false
+      PACKAGES_READ_USERNAME:
+        required: false
+      PACKAGES_READ_TOKEN:
+        required: false
 
 permissions:
   contents: read
@@ -74,10 +78,12 @@ jobs:
 
       - name: Build JAR
         if: ${{ !inputs.use_prebuilt_jar }}
-        run: ./gradlew :bootJar
+        run: ./gradlew bootJar
         env:
           GITHUB_ACTOR: ${{ github.actor }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PACKAGES_READ_USERNAME: ${{ secrets.PACKAGES_READ_USERNAME || vars.PACKAGES_READ_USERNAME }}
+          PACKAGES_READ_TOKEN: ${{ secrets.PACKAGES_READ_TOKEN }}
 
       - name: Download JAR
         if: ${{ inputs.use_prebuilt_jar }}
@@ -107,6 +113,8 @@ jobs:
         continue-on-error: true
         env:
           JAVA_HOME: ''
+          PACKAGES_READ_USERNAME: ${{ secrets.PACKAGES_READ_USERNAME || vars.PACKAGES_READ_USERNAME }}
+          PACKAGES_READ_TOKEN: ${{ secrets.PACKAGES_READ_TOKEN }}
         with:
           command: test --sarif
           args: --file=build.gradle --org=${{ secrets.SNYK_ORG_ID }} --policy-path=.snyk --sarif-file-output=snyk_test.sarif
@@ -169,7 +177,7 @@ jobs:
       - name: Send notification to Slack
         id: slack
         if: always() && env.SHOULD_NOTIFY == 'true' && github.event_name == 'schedule'
-        uses: slackapi/slack-github-action@dcb1066f776dd043e64d0e8ba94ca15cc7e1875d # v4.0.0
+        uses: slackapi/slack-github-action@0bc3581177d9a0f8d555e07689384b376528e8fa # v4.1.0
         with:
           payload: |
             {
@@ -270,7 +278,7 @@ jobs:
           path: sarif_files
 
       - name: Upload result to GitHub Code Scanning
-        uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           sarif_file: sarif_files
           ref: ${{ inputs.scan_branch && format('refs/heads/{0}', inputs.scan_branch) || '' }}
