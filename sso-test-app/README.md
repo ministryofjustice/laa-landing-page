@@ -38,7 +38,7 @@ The issuer check accepts the v2 issuer (`https://login.microsoftonline.com/<tena
 
 ## Access control
 
-- **Named-OID allowlist** (`ALLOWED_OIDS`). Only signed-in users whose `oid` claim is on the list can see tokens. It does not depend on enrichment, so testers can still see why enrichment failed. An empty list denies everyone. A user who is not on the list sees their own `oid` so they can ask to be added.
+- **Named-OID allowlist** (`ALLOWED_OIDS`). Only signed-in users whose `oid` claim is on the list can see tokens. It does not depend on enrichment, so testers can still see why enrichment failed. An empty list denies everyone. Setting `ALLOWED_OIDS=*` is an explicit opt-in that lets any user who can sign in to the app's Entra tenant view their own tokens. Use it only where that is acceptable (synthetic data, restricted tenant). A user who is not on the list sees their own `oid` so they can ask to be added.
 - Owner-only: a user sees only the tokens in their own session.
 - Response headers: `Cache-Control: no-store`, a strict `Content-Security-Policy` (no inline script or style, no third-party origins), `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`.
 - Tokens and claim values are never logged (a test enforces this). `LOG_LEVEL` applies to this app's own packages only. Spring Security and Spring Web stay at `INFO` because they can log request and OAuth2 details at `DEBUG`.
@@ -51,7 +51,7 @@ The issuer check accepts the v2 issuer (`https://login.microsoftonline.com/<tena
 |---|---|
 | `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`, `AZURE_TENANT_ID` | This app's Entra registration. Required. |
 | `BASE_URL` | Full public URL of the app, including any context path, with no trailing slash. The redirect URI is `<BASE_URL>/login/oauth2/code/azure`. Required. |
-| `ALLOWED_OIDS` | Comma-separated Entra object IDs allowed to view tokens. Empty means nobody. |
+| `ALLOWED_OIDS` | Comma-separated Entra object IDs allowed to view tokens. Empty means nobody. `*` means any signed-in user. |
 | `AZURE_CLIENT_SCOPES` | Scopes to request. Default `openid,profile,email`. |
 | `CONTEXT_PATH` | Servlet context path, for when the app is served under a path. Default empty. Must match the path in `BASE_URL`. |
 | `ENV_NAME` | Label shown in the page header. Default `LOCAL`. |

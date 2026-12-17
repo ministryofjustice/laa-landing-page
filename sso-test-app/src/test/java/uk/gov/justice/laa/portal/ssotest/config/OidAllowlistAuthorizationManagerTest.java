@@ -48,6 +48,18 @@ class OidAllowlistAuthorizationManagerTest {
     }
 
     @Test
+    void wildcardGrantsAnySignedInUser() {
+        assertThat(decide(Set.of("*"), userWithOid(OID))).isTrue();
+        assertThat(decide(Set.of("*"), userWithOid(null))).isTrue();
+    }
+
+    @Test
+    void wildcardStillDeniesAnonymousUsers() {
+        var anonymous = new AnonymousAuthenticationToken("key", "anonymous", List.of(() -> "ROLE_ANONYMOUS"));
+        assertThat(decide(Set.of("*"), anonymous)).isFalse();
+    }
+
+    @Test
     void deniesUsersWithoutAnOidClaim() {
         assertThat(decide(Set.of(OID.toLowerCase()), userWithOid(null))).isFalse();
     }
