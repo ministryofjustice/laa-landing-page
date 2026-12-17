@@ -77,8 +77,8 @@ public class ClaimEnrichmentControllerIntegrationTest extends RoleBasedAccessInt
         assertThat(response.getData().getActions()).hasSize(1);
         ClaimEnrichmentResponse.ResponseAction action = response.getData().getActions().getFirst();
         Map<String, Object> claims = action.getClaims();
-        assertThat(claims).containsKey("CCCD_AGFS_ACCOUNTS");
-        List<String> claim = (List<String>) claims.get("CCCD_AGFS_ACCOUNTS");
+        assertThat(claims).containsKey("LAA_ADVOCATE_ACCOUNTS");
+        List<String> claim = (List<String>) claims.get("LAA_ADVOCATE_ACCOUNTS");
         assertThat(claim.size()).isEqualTo(1);
         assertThat(claim.getFirst()).isEqualTo("AdvocateOfficeCode");
     }
@@ -112,7 +112,7 @@ public class ClaimEnrichmentControllerIntegrationTest extends RoleBasedAccessInt
         assertThat(response.getData().getActions()).hasSize(1);
         ClaimEnrichmentResponse.ResponseAction action = response.getData().getActions().getFirst();
         Map<String, Object> claims = action.getClaims();
-        assertThat(claims).doesNotContainKey("CCCD_AGFS_ACCOUNTS");
+        assertThat(claims).doesNotContainKey("LAA_ADVOCATE_ACCOUNTS");
     }
 
     @Test
@@ -139,7 +139,7 @@ public class ClaimEnrichmentControllerIntegrationTest extends RoleBasedAccessInt
         assertThat(response.getData().getActions()).hasSize(1);
         ClaimEnrichmentResponse.ResponseAction action = response.getData().getActions().getFirst();
         Map<String, Object> claims = action.getClaims();
-        assertThat(claims).doesNotContainKey("CCCD_AGFS_ACCOUNTS");
+        assertThat(claims).doesNotContainKey("LAA_ADVOCATE_ACCOUNTS");
     }
 
     @Test
@@ -170,7 +170,7 @@ public class ClaimEnrichmentControllerIntegrationTest extends RoleBasedAccessInt
         assertThat(response.getData().getActions()).hasSize(1);
         ClaimEnrichmentResponse.ResponseAction action = response.getData().getActions().getFirst();
         Map<String, Object> claims = action.getClaims();
-        assertThat(claims).doesNotContainKey("CCCD_AGFS_ACCOUNTS");
+        assertThat(claims).doesNotContainKey("LAA_ADVOCATE_ACCOUNTS");
     }
 
     @Test
@@ -198,7 +198,7 @@ public class ClaimEnrichmentControllerIntegrationTest extends RoleBasedAccessInt
         assertThat(response.getData().getActions()).hasSize(1);
         ClaimEnrichmentResponse.ResponseAction action = response.getData().getActions().getFirst();
         Map<String, Object> claims = action.getClaims();
-        assertThat(claims).doesNotContainKey("CCCD_AGFS_ACCOUNTS");
+        assertThat(claims).doesNotContainKey("LAA_ADVOCATE_ACCOUNTS");
     }
 
     @Test
@@ -226,7 +226,7 @@ public class ClaimEnrichmentControllerIntegrationTest extends RoleBasedAccessInt
         assertThat(response.getData().getActions()).hasSize(1);
         ClaimEnrichmentResponse.ResponseAction action = response.getData().getActions().getFirst();
         Map<String, Object> claims = action.getClaims();
-        assertThat(claims).doesNotContainKey("CCCD_AGFS_ACCOUNTS");
+        assertThat(claims).doesNotContainKey("LAA_ADVOCATE_ACCOUNTS");
     }
 
     @Test
@@ -272,8 +272,8 @@ public class ClaimEnrichmentControllerIntegrationTest extends RoleBasedAccessInt
         assertThat(response.getData().getActions()).hasSize(1);
         ClaimEnrichmentResponse.ResponseAction action = response.getData().getActions().getFirst();
         Map<String, Object> claims = action.getClaims();
-        assertThat(claims).containsKey("CCCD_AGFS_ACCOUNTS");
-        List<String> claim = (List<String>) claims.get("CCCD_AGFS_ACCOUNTS");
+        assertThat(claims).containsKey("LAA_ADVOCATE_ACCOUNTS");
+        List<String> claim = (List<String>) claims.get("LAA_ADVOCATE_ACCOUNTS");
         assertThat(claim).doesNotContain("ChambersFirmOfficeCode");
         assertThat(claim).contains("ChambersChildOfficeCode1");
         assertThat(claim).doesNotContain("ChambersChildOfficeCode2");
@@ -307,8 +307,8 @@ public class ClaimEnrichmentControllerIntegrationTest extends RoleBasedAccessInt
         assertThat(response.getData().getActions()).hasSize(1);
         ClaimEnrichmentResponse.ResponseAction action = response.getData().getActions().getFirst();
         Map<String, Object> claims = action.getClaims();
-        assertThat(claims).containsKey("CCCD_AGFS_ACCOUNTS");
-        List<String> claim = (List<String>) claims.get("CCCD_AGFS_ACCOUNTS");
+        assertThat(claims).containsKey("LAA_ADVOCATE_ACCOUNTS");
+        List<String> claim = (List<String>) claims.get("LAA_ADVOCATE_ACCOUNTS");
         assertThat(claim).contains("AdvocateFirmOfficeCode");
     }
 
@@ -338,7 +338,7 @@ public class ClaimEnrichmentControllerIntegrationTest extends RoleBasedAccessInt
         assertThat(response.getData().getActions()).hasSize(1);
         ClaimEnrichmentResponse.ResponseAction action = response.getData().getActions().getFirst();
         Map<String, Object> claims = action.getClaims();
-        assertThat(claims).doesNotContainKey("CCCD_AGFS_ACCOUNTS");
+        assertThat(claims).doesNotContainKey("LAA_ADVOCATE_ACCOUNTS");
     }
 
     @Test
@@ -364,7 +364,7 @@ public class ClaimEnrichmentControllerIntegrationTest extends RoleBasedAccessInt
         assertThat(response.getData().getActions()).hasSize(1);
         ClaimEnrichmentResponse.ResponseAction action = response.getData().getActions().getFirst();
         Map<String, Object> claims = action.getClaims();
-        assertThat(claims).doesNotContainKey("CCCD_AGFS_ACCOUNTS");
+        assertThat(claims).doesNotContainKey("LAA_ADVOCATE_ACCOUNTS");
     }
 
     @Test

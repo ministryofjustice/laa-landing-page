@@ -283,7 +283,7 @@ public class ClaimEnrichmentService {
             claims.put("LAA_CCMS_USERNAME", legacyUserId.toUpperCase());
         }
 
-        cccdAgfsAccountsClaim.ifPresent(claim -> claims.put("CCCD_AGFS_ACCOUNTS", claim));
+        cccdAgfsAccountsClaim.ifPresent(claim -> claims.put("LAA_ADVOCATE_ACCOUNTS", claim));
 
         if (!externalFirms.isEmpty()) {
             List<String> code = externalFirms.stream().map(Firm::getCode).collect(Collectors.toList());
