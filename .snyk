@@ -12,16 +12,6 @@ ignore:
         reason: "No upstream fix available for jjwt-impl 0.13.0; review exposure and fixes by 2027-02-09"
         expires: 2027-02-09T00:00:00.000Z
 
-  SNYK-JAVA-COMGOOGLEGUAVA-20825054:
-    - '*':
-        reason: "Guava repackaged inside graphql-java; no fixed release (25.0-26.1 all embed 32.1.2)"
-        expires: 2026-12-20T00:00:00.000Z
-
-  SNYK-JAVA-ORGHIBERNATEVALIDATOR-20877468:
-    - '*':
-        reason: "Only fix is 9.2.0.Beta1; wait for final release"
-        expires: 2026-12-20T00:00:00.000Z
-
   'snyk:lic:maven:com.puppycrawl.tools:checkstyle:LGPL-2.1':
     - 'com.puppycrawl.tools:checkstyle@10.23.0':
         reason: "Checkstyle is used only for build-time linting and is not shipped with the application"
