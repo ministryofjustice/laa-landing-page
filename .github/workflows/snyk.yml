@@ -31,6 +31,10 @@ on:
         required: false
       MY_GITHUB_TOKEN:
         required: false
+      PACKAGES_READ_USERNAME:
+        required: false
+      PACKAGES_READ_TOKEN:
+        required: false
 
 permissions:
   contents: read
@@ -78,6 +82,8 @@ jobs:
         env:
           GITHUB_ACTOR: ${{ github.actor }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PACKAGES_READ_USERNAME: ${{ secrets.PACKAGES_READ_USERNAME }}
+          PACKAGES_READ_TOKEN: ${{ secrets.PACKAGES_READ_TOKEN }}
 
       - name: Download JAR
         if: ${{ inputs.use_prebuilt_jar }}
@@ -107,6 +113,8 @@ jobs:
         continue-on-error: true
         env:
           JAVA_HOME: ''
+          PACKAGES_READ_USERNAME: ${{ secrets.PACKAGES_READ_USERNAME }}
+          PACKAGES_READ_TOKEN: ${{ secrets.PACKAGES_READ_TOKEN }}
         with:
           command: test --sarif
           args: --file=build.gradle --org=${{ secrets.SNYK_ORG_ID }} --policy-path=.snyk --sarif-file-output=snyk_test.sarif
