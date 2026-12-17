@@ -21,6 +21,20 @@ class DataApiFeatureFlagServiceTest {
             DataApiFeatureFlagService flags = context.getBean(DataApiFeatureFlagService.class);
             assertThat(flags.isCreateUserDataApiEnabled()).isFalse();
             assertThat(flags.isUserDeleteDataApiEnabled()).isFalse();
+            assertThat(flags.isMyAccountDataApiEnabled()).isFalse();
+        }
+    }
+
+    @Test
+    void myAccountDataApiFlagCanBeEnabled() {
+        try (AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext()) {
+            context.getEnvironment().getPropertySources().addFirst(new MapPropertySource("test", Map.of(
+                    "feature.flag.my.account.data.api", "true")));
+            context.register(DataApiFeatureFlagService.class);
+            context.refresh();
+
+            DataApiFeatureFlagService flags = context.getBean(DataApiFeatureFlagService.class);
+            assertThat(flags.isMyAccountDataApiEnabled()).isTrue();
         }
     }
 

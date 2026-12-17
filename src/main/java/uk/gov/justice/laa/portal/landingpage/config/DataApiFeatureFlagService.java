@@ -11,18 +11,21 @@ public class DataApiFeatureFlagService {
     private final boolean firmDirectoryApiEnabled;
     private final boolean createUserApiEnabled;
     private final boolean userDeleteApiEnabled;
+    private final boolean myAccountApiEnabled;
 
     public DataApiFeatureFlagService(
             @Value("${app.enable.user.data.api.call:false}") boolean apiCallEnabled,
             @Value("${app.enable.user.data.api.request.token:false}") boolean requestTokenEnabled,
             @Value("${feature.flag.firm.directory.data.api:false}") boolean firmDirectoryApiEnabled,
             @Value("${feature.flag.create.user.data.api:false}") boolean createUserApiEnabled,
-            @Value("${feature.flag.user.delete.data.api:false}") boolean userDeleteApiEnabled) {
+            @Value("${feature.flag.user.delete.data.api:false}") boolean userDeleteApiEnabled,
+            @Value("${feature.flag.my.account.data.api:false}") boolean myAccountApiEnabled) {
         this.apiCallEnabled = apiCallEnabled;
         this.requestTokenEnabled = requestTokenEnabled;
         this.firmDirectoryApiEnabled = firmDirectoryApiEnabled;
         this.createUserApiEnabled = createUserApiEnabled;
         this.userDeleteApiEnabled = userDeleteApiEnabled;
+        this.myAccountApiEnabled = myAccountApiEnabled;
     }
 
     public boolean isUserDataApiCallEnabled() {
@@ -54,5 +57,13 @@ public class DataApiFeatureFlagService {
      */
     public boolean isUserDeleteDataApiEnabled() {
         return userDeleteApiEnabled;
+    }
+
+    /**
+     * When true, the My Account Details page (and its home-page firm summary) uses
+     * laa-data-user-api; when false it uses the existing direct data access.
+     */
+    public boolean isMyAccountDataApiEnabled() {
+        return myAccountApiEnabled;
     }
 }

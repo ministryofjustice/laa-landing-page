@@ -13,13 +13,24 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import static org.mockito.ArgumentMatchers.any;
 import org.mockito.Mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.core.Authentication;
 import org.springframework.ui.ExtendedModelMap;
 import org.springframework.ui.Model;
 
+import uk.gov.justice.laa.datauserapi.contracts.domain.UserAccountStatus;
+import uk.gov.justice.laa.datauserapi.contracts.domain.UserProfileSilasStatus;
+import uk.gov.justice.laa.datauserapi.contracts.domain.UserType;
+import uk.gov.justice.laa.datauserapi.contracts.dto.AppRoleView;
+import uk.gov.justice.laa.datauserapi.contracts.dto.OfficeView;
+import uk.gov.justice.laa.datauserapi.contracts.response.UserAccountSummaryView;
+import uk.gov.justice.laa.datauserapi.contracts.response.UserProfileDetailView;
+import uk.gov.justice.laa.datauserapi.contracts.response.UserView;
+import uk.gov.justice.laa.portal.landingpage.client.UserDataApiClientException;
 import uk.gov.justice.laa.portal.landingpage.config.MapperConfig;
+import uk.gov.justice.laa.portal.landingpage.config.DataApiFeatureFlagService;
 import uk.gov.justice.laa.portal.landingpage.constants.ModelAttributes;
 import uk.gov.justice.laa.portal.landingpage.dto.AppDto;
 import uk.gov.justice.laa.portal.landingpage.dto.AppRoleDto;
@@ -29,9 +40,9 @@ import uk.gov.justice.laa.portal.landingpage.entity.EntraUser;
 import uk.gov.justice.laa.portal.landingpage.entity.Firm;
 import uk.gov.justice.laa.portal.landingpage.entity.Office;
 import uk.gov.justice.laa.portal.landingpage.entity.UserProfile;
-import uk.gov.justice.laa.portal.landingpage.entity.UserType;
 import uk.gov.justice.laa.portal.landingpage.service.AppService;
 import uk.gov.justice.laa.portal.landingpage.service.LoginService;
+import uk.gov.justice.laa.portal.landingpage.service.MyAccountQueryService;
 import uk.gov.justice.laa.portal.landingpage.service.UserService;
 
 @ExtendWith(MockitoExtension.class)
@@ -47,6 +58,12 @@ class HomeControllerTest {
     private AppService appService;
 
     @Mock
+    private MyAccountQueryService myAccountQueryService;
+
+    @Mock
+    private DataApiFeatureFlagService dataApiFeatureFlagService;
+
+    @Mock
     private Authentication authentication;
 
     private Model model;
@@ -56,7 +73,8 @@ class HomeControllerTest {
     @BeforeEach
     void setUp() {
         model = new ExtendedModelMap();
-        homeController = new HomeController(loginService, userService, appService, new MapperConfig().modelMapper());
+        homeController = new HomeController(loginService, userService, appService, new MapperConfig().modelMapper(),
+                myAccountQueryService, dataApiFeatureFlagService);
     }
 
     @Test
@@ -84,7 +102,7 @@ class HomeControllerTest {
                 .id(UUID.randomUUID())
                 .firm(firm)
                 .offices(Set.of())
-                .userType(UserType.EXTERNAL)
+                .userType(uk.gov.justice.laa.portal.landingpage.entity.UserType.EXTERNAL)
                 .entraUser(entraUser)
                 .build();
 
@@ -115,6 +133,7 @@ class HomeControllerTest {
                 .build();
 
         // Arrange: Mock service responses
+        when(dataApiFeatureFlagService.isMyAccountDataApiEnabled()).thenReturn(false);
         when(loginService.getCurrentProfile(authentication)).thenReturn(userProfile);
         when(loginService.getCurrentEntraUser(authentication)).thenReturn(entraUser);
         when(userService.getUserAppsByUserId(any())).thenReturn(Set.of(appDto));
@@ -141,6 +160,7 @@ class HomeControllerTest {
 
         assertThat(model.getAttribute(ModelAttributes.PAGE_TITLE))
                 .isEqualTo("My Account - first last");
+        verifyNoInteractions(myAccountQueryService);
     }
 
     @Test
@@ -168,7 +188,7 @@ class HomeControllerTest {
                 .id(UUID.randomUUID())
                 .firm(firm)
                 .offices(Set.of())
-                .userType(UserType.EXTERNAL)
+                .userType(uk.gov.justice.laa.portal.landingpage.entity.UserType.EXTERNAL)
                 .entraUser(entraUser)
                 .build();
 
@@ -200,6 +220,7 @@ class HomeControllerTest {
                 .build();
 
         // Arrange: Mock service responses
+        when(dataApiFeatureFlagService.isMyAccountDataApiEnabled()).thenReturn(false);
         when(loginService.getCurrentProfile(authentication)).thenReturn(userProfile);
         when(loginService.getCurrentEntraUser(authentication)).thenReturn(entraUser);
         when(userService.getUserAppsByUserId(any())).thenReturn(Set.of(appDto));
@@ -253,7 +274,7 @@ class HomeControllerTest {
                 .id(UUID.randomUUID())
                 .firm(firm)
                 .offices(Set.of())
-                .userType(UserType.EXTERNAL)
+                .userType(uk.gov.justice.laa.portal.landingpage.entity.UserType.EXTERNAL)
                 .entraUser(entraUser)
                 .build();
 
@@ -292,6 +313,7 @@ class HomeControllerTest {
                 .build();
 
         // Mock service responses
+        when(dataApiFeatureFlagService.isMyAccountDataApiEnabled()).thenReturn(false);
         when(loginService.getCurrentProfile(authentication)).thenReturn(userProfile);
         when(loginService.getCurrentEntraUser(authentication)).thenReturn(entraUser);
         when(userService.getUserAppsByUserId(any())).thenReturn(Set.of(appDto));
@@ -317,6 +339,111 @@ class HomeControllerTest {
 
         assertThat(model.getAttribute(ModelAttributes.PAGE_TITLE))
                 .isEqualTo("My Account - first last");
+    }
+
+    @Test
+    void testMyAccountDetails_ApiFlagEnabled_UsesSingleApiCallAndGroupsRolesByApp() {
+        // Arrange: build a UserView with a multi-firm, external user who has two roles on one app
+        AppRoleView roleOne = new AppRoleView(UUID.randomUUID().toString(), UUID.randomUUID().toString(),
+                "App One", "client-id", "Role One", "desc", false, "ROLE_ONE", false, 1, null, List.of());
+        AppRoleView roleTwo = new AppRoleView(UUID.randomUUID().toString(), UUID.randomUUID().toString(),
+                "App One", "client-id", "Role Two", "desc", false, "ROLE_TWO", false, 2, null, List.of());
+        OfficeView officeView = new OfficeView("OF1", "firm-1", "SW1A 1AA", "123 Main Street", null, null, "London");
+
+        UserAccountSummaryView account = new UserAccountSummaryView(UUID.randomUUID().toString(), "test@email.com",
+                "first", "last", UserAccountStatus.ACTIVE, true, false, null, null, null, 1);
+        UserProfileDetailView activeProfile = new UserProfileDetailView(UUID.randomUUID(), true, UserType.EXTERNAL,
+                "test@email.com", "first last", "Firm one", "F1", true, UserAccountStatus.ACTIVE,
+                UserProfileSilasStatus.COMPLETE, true, UUID.randomUUID(), false, true,
+                List.of(roleOne, roleTwo), List.of(officeView));
+
+        when(dataApiFeatureFlagService.isMyAccountDataApiEnabled()).thenReturn(true);
+        when(myAccountQueryService.getMyAccount()).thenReturn(new UserView(account, activeProfile));
+
+        // Act
+        String viewName = homeController.myAccountDetails(model, authentication);
+
+        // Assert
+        assertEquals("home/my-account-details", viewName);
+        assertThat(model.getAttribute("isMultiFirmUser")).isEqualTo(true);
+        assertThat(model.getAttribute("isInternalUser")).isEqualTo(false);
+        assertThat(model.getAttribute("isUserManager")).isEqualTo(false);
+        assertThat(model.getAttribute("unrestrictedOfficeAccess")).isEqualTo(false);
+
+        @SuppressWarnings("unchecked")
+        Map<String, List<String>> appAssignments = (Map<String, List<String>>) model.getAttribute("appAssignments");
+        assertThat(appAssignments).hasSize(1)
+                .containsEntry("App One", List.of("Role One", "Role Two"));
+
+        assertThat(model.getAttribute(ModelAttributes.PAGE_TITLE)).isEqualTo("My Account - first last");
+
+        verifyNoInteractions(loginService, userService, appService);
+    }
+
+    @Test
+    void testMyAccountDetails_ApiFlagEnabled_FirmShownOnlyForMultiFirmUsers() {
+        UserAccountSummaryView account = new UserAccountSummaryView(UUID.randomUUID().toString(), "test@email.com",
+                "first", "last", UserAccountStatus.ACTIVE, false, false, null, null, null, 1);
+        UserProfileDetailView activeProfile = new UserProfileDetailView(UUID.randomUUID(), true, UserType.EXTERNAL,
+                "test@email.com", "first last", "Firm one", "F1", false, UserAccountStatus.ACTIVE,
+                UserProfileSilasStatus.COMPLETE, false, UUID.randomUUID(), true, true, List.of(), List.of());
+
+        when(dataApiFeatureFlagService.isMyAccountDataApiEnabled()).thenReturn(true);
+        when(myAccountQueryService.getMyAccount()).thenReturn(new UserView(account, activeProfile));
+
+        homeController.myAccountDetails(model, authentication);
+
+        assertThat(model.getAttribute("firm")).isNull();
+        assertThat(model.getAttribute("unrestrictedOfficeAccess")).isEqualTo(true);
+    }
+
+    @Test
+    void testMyAccountDetails_ApiFlagEnabled_IsUserManagerWhenFirmUserManagerRolePresent() {
+        AppRoleView managerRole = new AppRoleView(UUID.randomUUID().toString(), UUID.randomUUID().toString(),
+                "App One", "client-id", "Firm User Manager", "desc", false, "FUM", false, 1, null, List.of());
+        UserAccountSummaryView account = new UserAccountSummaryView(UUID.randomUUID().toString(), "test@email.com",
+                "first", "last", UserAccountStatus.ACTIVE, true, false, null, null, null, 1);
+        UserProfileDetailView activeProfile = new UserProfileDetailView(UUID.randomUUID(), true, UserType.EXTERNAL,
+                "test@email.com", "first last", "Firm one", "F1", true, UserAccountStatus.ACTIVE,
+                UserProfileSilasStatus.COMPLETE, true, UUID.randomUUID(), false, true, List.of(managerRole), List.of());
+
+        when(dataApiFeatureFlagService.isMyAccountDataApiEnabled()).thenReturn(true);
+        when(myAccountQueryService.getMyAccount()).thenReturn(new UserView(account, activeProfile));
+
+        homeController.myAccountDetails(model, authentication);
+
+        assertThat(model.getAttribute("isUserManager")).isEqualTo(true);
+    }
+
+    @Test
+    void testMyAccountDetails_ApiFlagEnabled_403FromApiPropagatesToExceptionHandler() {
+        when(dataApiFeatureFlagService.isMyAccountDataApiEnabled()).thenReturn(true);
+        UserDataApiClientException ex = new UserDataApiClientException("forbidden", 403);
+        when(myAccountQueryService.getMyAccount()).thenThrow(ex);
+
+        assertThat(org.assertj.core.api.Assertions.catchThrowable(() -> homeController.myAccountDetails(model, authentication)))
+                .isSameAs(ex);
+    }
+
+    @Test
+    void handleDataApiException_404RedirectsToNotAuthorised() {
+        var mav = homeController.handleDataApiException(new UserDataApiClientException("not found", 404));
+        assertThat(mav.getViewName()).isNull();
+        assertThat(mav.getView()).isNotNull();
+    }
+
+    @Test
+    void handleDataApiException_400ShowsErrorBoxOnSamePage() {
+        var mav = homeController.handleDataApiException(new UserDataApiClientException("bad request", 400));
+        assertThat(mav.getViewName()).isEqualTo("home/my-account-details");
+        assertThat(mav.getModel()).containsKey("errorMessage");
+    }
+
+    @Test
+    void handleDataApiException_5xxShowsGenericErrorPage() {
+        var mav = homeController.handleDataApiException(new UserDataApiClientException("boom", 503));
+        assertThat(mav.getViewName()).isEqualTo("errors/error-generic");
+        assertThat(mav.getModel()).containsKey("errorMessage");
     }
 
 }

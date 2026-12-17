@@ -18,6 +18,7 @@ import uk.gov.justice.laa.datauserapi.contracts.response.FirmResponse;
 import uk.gov.justice.laa.datauserapi.contracts.response.FirmSearchResponse;
 import uk.gov.justice.laa.datauserapi.contracts.response.UserAccountSummaryPage;
 import uk.gov.justice.laa.datauserapi.contracts.response.UserProfileDetailView;
+import uk.gov.justice.laa.datauserapi.contracts.response.UserView;
 import uk.gov.justice.laa.portal.landingpage.dto.CurrentUserPermissions;
 
 import java.util.UUID;
@@ -56,6 +57,11 @@ public class DoNothingUserDataApiClient implements UserDataApiClient {
 
     @Override
     public UserProfileDetailView queryUserProfileById(String userAccessToken, String userOid, String correlationId, UUID profileId) {
+        throw disabled();
+    }
+
+    @Override
+    public UserView getUserAccount(String userAccessToken, String userOid, String correlationId) {
         throw disabled();
     }
 
