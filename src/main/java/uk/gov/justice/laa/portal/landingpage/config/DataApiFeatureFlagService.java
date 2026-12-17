@@ -19,7 +19,7 @@ public class DataApiFeatureFlagService {
             @Value("${feature.flag.firm.directory.data.api:false}") boolean firmDirectoryApiEnabled,
             @Value("${feature.flag.create.user.data.api:false}") boolean createUserApiEnabled,
             @Value("${feature.flag.user.delete.data.api:false}") boolean userDeleteApiEnabled,
-            @Value("${feature.flag.my.account.data.api:false}") boolean myAccountApiEnabled) {
+            @Value("${feature.flag.my.account.details.data.api:false}") boolean myAccountApiEnabled) {
         this.apiCallEnabled = apiCallEnabled;
         this.requestTokenEnabled = requestTokenEnabled;
         this.firmDirectoryApiEnabled = firmDirectoryApiEnabled;

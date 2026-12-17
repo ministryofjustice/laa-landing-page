@@ -296,8 +296,8 @@ spec:
               value: "${FEATURE_FLAG_ENABLE_USER_AUDIT_TABLE}"
             - name: FEATURE_FLAG_FIRM_DIRECTORY_ENABLED
               value: "${FEATURE_FLAG_FIRM_DIRECTORY_ENABLED}"
-            - name: FEATURE_FLAG_MY_ACCOUNT_DATA_API
-              value: "${FEATURE_FLAG_MY_ACCOUNT_DATA_API}"
+            - name: FEATURE_FLAG_MY_ACCOUNT_DETAILS_DATA_API
+              value: "${FEATURE_FLAG_MY_ACCOUNT_DETAILS_DATA_API}"
             - name: FEATURE_FLAG_DISABLE_USER
               value: "${FEATURE_FLAG_DISABLE_USER}"
             - name: FEATURE_FLAG_BULK_DISABLE_USER
