@@ -6,7 +6,6 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -19,10 +18,6 @@ import uk.gov.justice.laa.portal.landingpage.repository.AnnouncementRepository;
 @RequiredArgsConstructor
 public class AnnouncementService {
     private final AnnouncementRepository repository;
-
-    public Page<Announcement> findAll(Pageable pageable) {
-        return repository.findAll(pageable);
-    }
 
     public List<Announcement> findActive(Pageable pageable) {
         return repository.findActiveAnnouncements(LocalDateTime.now(), AnnouncementLevel.CRITICAL, AnnouncementLevel.WARNING, pageable);

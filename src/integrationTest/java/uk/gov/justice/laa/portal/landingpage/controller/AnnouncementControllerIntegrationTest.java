@@ -27,9 +27,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.view;
 
 @ActiveProfiles("test")
 @Transactional
@@ -39,71 +37,17 @@ class AnnouncementControllerIntegrationTest extends BaseIntegrationTest {
     private AnnouncementRepository announcementRepository;
 
     @Test
-    void silasAdminWithPermissionCanCreateAndUpdateAnnouncement() throws Exception {
+    void managementPageAndFormEndpointsAreRemoved() throws Exception {
         grantAnnouncementManagementPermission();
-        mockMvc.perform(post("/admin/manage-announcements/create")
-                        .with(userOauth2Login(silasAdminUser))
-                        .with(csrf())
-                        .param("title", "Integration announcement")
-                        .param("message", "Created through the management page")
-                        .param("level", "WARNING")
-                        .param("startsAt", "2026-12-01T09:00")
-                        .param("expiresAt", "2026-12-02T09:00")
-                        .param("page", "1"))
-                .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrl("/admin/manage-announcements?page=1"));
-
-        Announcement created = announcementRepository.findAll().stream()
-                .filter(announcement -> announcement.getTitle().equals("Integration announcement"))
-                .findFirst()
-                .orElseThrow();
-        assertThat(created.getMessage()).isEqualTo("Created through the management page");
-        assertThat(created.getLevel()).isEqualTo(AnnouncementLevel.WARNING);
-        assertThat(created.getStartsAt()).isEqualTo(LocalDateTime.parse("2026-12-01T09:00"));
-        assertThat(created.getExpiresAt()).isEqualTo(LocalDateTime.parse("2026-12-02T09:00"));
-
-        mockMvc.perform(post("/admin/manage-announcements/{id}/update", created.getId())
-                        .with(userOauth2Login(silasAdminUser))
-                        .with(csrf())
-                        .param("title", "Updated integration announcement")
-                        .param("message", "Updated through the management page")
-                        .param("level", "CRITICAL")
-                        .param("startsAt", "2026-12-01T10:00")
-                        .param("page", "2"))
-                .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrl("/admin/manage-announcements?page=2"));
-
-        Announcement updated = announcementRepository.findById(created.getId()).orElseThrow();
-        assertThat(updated.getTitle()).isEqualTo("Updated integration announcement");
-        assertThat(updated.getMessage()).isEqualTo("Updated through the management page");
-        assertThat(updated.getLevel()).isEqualTo(AnnouncementLevel.CRITICAL);
-        assertThat(updated.getStartsAt()).isEqualTo(LocalDateTime.parse("2026-12-01T10:00"));
-        assertThat(updated.getExpiresAt()).isNull();
-        MvcResult edit = mockMvc.perform(get("/admin/manage-announcements").with(userOauth2Login(silasAdminUser))
-                        .param("selected", created.getId().toString()))
-                .andExpect(status().isOk()).andReturn();
-        assertThat(edit.getResponse().getContentAsString())
-                .contains("Updated integration announcement", "value=\"2026-12-01T10:00:00\"");
-    }
-
-    @Test
-    void silasAdminWithPermissionCanDeleteAnnouncement() throws Exception {
-        grantAnnouncementManagementPermission();
-        Announcement announcement = announcementRepository.save(Announcement.builder()
-                .title("Announcement to delete")
-                .message("Delete through the management endpoint")
-                .level(AnnouncementLevel.INFO)
-                .startsAt(LocalDateTime.parse("2026-12-01T09:00"))
-                .build());
-
-        mockMvc.perform(post("/admin/manage-announcements/{id}/delete", announcement.getId())
-                        .with(userOauth2Login(silasAdminUser))
-                        .with(csrf())
-                        .param("page", "2"))
-                .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrl("/admin/manage-announcements?page=2"));
-
-        assertThat(announcementRepository.findById(announcement.getId())).isEmpty();
+        UUID id = UUID.randomUUID();
+        mockMvc.perform(get("/admin/manage-announcements").with(userOauth2Login(silasAdminUser)))
+                .andExpect(status().isNotFound());
+        for (String path : List.of("/admin/manage-announcements/create",
+                "/admin/manage-announcements/" + id + "/update",
+                "/admin/manage-announcements/" + id + "/delete")) {
+            mockMvc.perform(post(path).with(userOauth2Login(silasAdminUser)).with(csrf()))
+                    .andExpect(status().isNotFound());
+        }
     }
 
     @Test
@@ -350,41 +294,6 @@ class AnnouncementControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void managementPageIsRenderedForSilasAdminWithPermission() throws Exception {
-        grantAnnouncementManagementPermission();
-        mockMvc.perform(get("/admin/manage-announcements")
-                        .with(userOauth2Login(silasAdminUser)))
-                .andExpect(status().isOk())
-                .andExpect(view().name("manage-announcement"));
-    }
-
-    @Test
-    void managementFormValidatesAndPreservesFields() throws Exception {
-        grantAnnouncementManagementPermission();
-        mockMvc.perform(get("/admin/manage-announcements").with(userOauth2Login(silasAdminUser)).param("create", "true"))
-                .andExpect(status().isOk())
-                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content()
-                        .string(org.hamcrest.Matchers.containsString("name=\"title\"")));
-        MvcResult invalid = mockMvc.perform(post("/admin/manage-announcements/create")
-                        .with(userOauth2Login(silasAdminUser)).with(csrf())
-                        .param("title", "").param("message", "Preserved message").param("level", "INFO")
-                        .param("startsAt", "invalid-date"))
-                .andExpect(status().isOk())
-                .andExpect(view().name("manage-announcement"))
-                .andReturn();
-        assertThat(invalid.getResponse().getContentAsString())
-                .contains("Enter a title", "Enter a valid start date and time", "Preserved message");
-        mockMvc.perform(post("/admin/manage-announcements/create")
-                        .with(userOauth2Login(silasAdminUser)).with(csrf())
-                        .param("title", "Bad dates").param("message", "Message").param("level", "INFO")
-                        .param("startsAt", "2026-12-02T09:00").param("expiresAt", "2026-12-01T09:00"))
-                .andExpect(status().isOk())
-                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content()
-                        .string(org.hamcrest.Matchers.containsString("The expiry date must be after the start date.")));
-        assertThat(announcementRepository.findAll()).noneMatch(item -> item.getTitle().equals("Bad dates"));
-    }
-
-    @Test
     void patchRejectsInvalidFieldsAndDistinguishesOmittedAndNullExpiry() throws Exception {
         grantAnnouncementManagementPermission();
         Announcement existing = announcementRepository.save(Announcement.builder().title("Patch")
@@ -465,24 +374,6 @@ class AnnouncementControllerIntegrationTest extends BaseIntegrationTest {
         grantAnnouncementManagementPermission();
         mockMvc.perform(delete("/laa/announcements").with(userOauth2Login(silasAdminUser)))
                 .andExpect(status().is3xxRedirection());
-    }
-
-    @Test
-    void silasAdminWithoutPermissionCannotAccessOrCreateAnnouncements() throws Exception {
-        revokeAnnouncementManagementPermission();
-        mockMvc.perform(get("/admin/manage-announcements")
-                        .with(userOauth2Login(silasAdminUser)))
-                .andExpect(status().isForbidden());
-
-        mockMvc.perform(post("/admin/manage-announcements/create")
-                        .with(userOauth2Login(silasAdminUser))
-                        .with(csrf())
-                        .param("title", "Unauthorized announcement")
-                        .param("message", "Must not be saved").param("level", "INFO"))
-                .andExpect(status().isForbidden());
-
-        assertThat(announcementRepository.findAll())
-                .noneMatch(item -> item.getTitle().equals("Unauthorized announcement"));
     }
 
     @Test
