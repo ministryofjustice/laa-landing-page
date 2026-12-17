@@ -1,0 +1,86 @@
+// Plugin versions are inherited from the root project's plugins block.
+plugins {
+    id 'uk.gov.justice.service.laa.laa-java-gradle-plugin'
+    id 'uk.gov.justice.service.laa.laa-spring-boot-gradle-plugin'
+}
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_25
+    targetCompatibility = JavaVersion.VERSION_25
+}
+
+checkstyle {
+    toolVersion = '10.23.0'
+    configFile = file("${rootDir}/config/checkstyle/checkstyle.xml")
+}
+
+repositories {
+    mavenCentral()
+}
+
+configurations.configureEach {
+    exclude group: 'commons-logging', module: 'commons-logging'
+}
+
+// Mirrors the root project's security pins for the dependencies this app shares.
+ext['logback.version'] = '1.6.5'
+
+dependencyManagement {
+    dependencies {
+        dependencySet(group: 'org.apache.tomcat.embed', version: '11.0.29') {
+            entry 'tomcat-embed-core'
+            entry 'tomcat-embed-el'
+            entry 'tomcat-embed-websocket'
+        }
+        dependencySet(group: 'tools.jackson.core', version: '3.1.8') {
+            entry 'jackson-core'
+            entry 'jackson-databind'
+        }
+        dependencySet(group: 'net.minidev', version: '2.6.1') {
+            entry 'json-smart'
+            entry 'accessors-smart'
+        }
+    }
+}
+
+dependencies {
+    constraints {
+        checkstyle 'commons-beanutils:commons-beanutils:1.11.0'
+        checkstyle 'org.codehaus.plexus:plexus-utils:4.2.0'
+        testImplementation 'org.apache.commons:commons-compress:1.28.0'
+        testRuntimeOnly 'org.objenesis:objenesis:3.6'
+    }
+
+    implementation 'org.springframework.boot:spring-boot-starter-web'
+    implementation 'org.springframework.boot:spring-boot-starter-thymeleaf'
+    implementation 'org.springframework.boot:spring-boot-starter-oauth2-client'
+    implementation 'org.springframework.boot:spring-boot-starter-actuator'
+    implementation 'org.slf4j:jcl-over-slf4j:2.0.20'
+
+    annotationProcessor 'org.springframework.boot:spring-boot-configuration-processor'
+
+    testImplementation 'org.springframework.boot:spring-boot-starter-test'
+    testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
+    testImplementation 'org.springframework.security:spring-security-test'
+}
+
+test {
+    useJUnitPlatform()
+
+    doFirst {
+        jvmArgs "-javaagent:${configurations.testRuntimeClasspath.find { it.name.contains('mockito-core') }}", '-Xshare:off'
+    }
+
+    testLogging {
+        events "failed", "skipped"
+        exceptionFormat = 'full'
+    }
+}
+
+tasks.named('bootJar') {
+    archiveFileName = 'sso-test-app.jar'
+}
+
+tasks.named('jar') {
+    enabled = false
+}

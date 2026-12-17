@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments :: head('Signed out')}"></head>
+<body>
+<div th:replace="~{fragments :: header(${environmentName})}"></div>
+<main class="wrap">
+  <h1>You have signed out</h1>
+  <p class="lead">Your session has ended and nothing was stored. Your Microsoft session may still be active, so you will be asked to sign in again.</p>
+  <div class="btns">
+    <a class="btn btn-g" th:href="@{/}">Sign in</a>
+  </div>
+</main>
+</body>
+</html>

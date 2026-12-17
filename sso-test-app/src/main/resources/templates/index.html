@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments :: head('SSO claim check')}"></head>
+<body>
+<div th:replace="~{fragments :: header(${page.environmentName()})}"></div>
+<main class="wrap">
+
+  <span class="phase">Diagnostic tool: DEV and TEST only. Synthetic data only. Nothing is stored.</span>
+  <h1>SSO claim check</h1>
+  <p class="lead">This page shows the tokens Entra issued to you when you signed in, and whether each part is valid.</p>
+
+  <div class="who">
+    Signed in as <b th:text="${page.email()}">test.user@example.org</b>
+    &nbsp;·&nbsp; <span class="mono">oid <span th:text="${page.shortOid()}">3f2a…91c4</span></span>
+    &nbsp;·&nbsp; ID token issued <b th:text="${page.issuedAt()}">10:42:07 UTC</b>
+  </div>
+  <div class="btns">
+    <a class="btn btn-g" th:href="@{/oauth2/authorization/azure(reauth='true')}">Sign in again</a>
+    <form th:action="@{/logout}" method="post">
+      <button class="btn btn-s" type="submit">Sign out</button>
+    </form>
+  </div>
+
+  <nav class="jump" aria-label="Tokens on this page">
+    Jump to:
+    <span th:each="token, stat : ${page.tokens()}">
+      <a th:href="'#' + ${token.id()}" th:text="${token.title()}">ID token</a><span th:unless="${stat.last}"> · </span>
+    </span>
+  </nav>
+
+  <section th:each="token, stat : ${page.tokens()}" th:id="${token.id()}" th:aria-labelledby="${token.id() + '-heading'}">
+    <h2 th:id="${token.id() + '-heading'}" th:text="${stat.count + '. ' + token.title()}">1. ID token</h2>
+
+    <p th:unless="${token.decoded()}" th:text="${token.note()}">Not a JWT.</p>
+
+    <th:block th:if="${token.decoded()}">
+      <h3>Validation checks</h3>
+      <table>
+        <caption class="visually-hidden">Validation checks for the <span th:text="${token.title()}">token</span></caption>
+        <thead>
+        <tr><th scope="col" class="col-check">Check</th><th scope="col" class="col-result">Result</th><th scope="col">Detail</th></tr>
+        </thead>
+        <tbody>
+        <tr th:each="check : ${token.checks()}">
+          <td th:text="${check.name()}">Signature</td>
+          <td><span class="tag" th:classappend="${check.status().cssClass}" th:text="${check.status().label}">PASS</span></td>
+          <td th:text="${check.detail()}">Detail</td>
+        </tr>
+        </tbody>
+      </table>
+
+      <div class="box warn" th:if="${token.enrichmentMissing()}" role="alert">
+        <b>No SiLAS claims found in this token.</b> Likely causes:
+        <ul>
+          <li>The Entra extension is not attached to this app registration, or claims mapping is dropping the claims.</li>
+          <li>This app is disabled in SiLAS, or not registered in this environment.</li>
+          <li>This user has no active profile with a role on this app.</li>
+          <li>This user has no firm (external users) or no legacy user ID.</li>
+        </ul>
+        <span class="note">Check the SiLAS logs for the exact reason.</span>
+      </div>
+
+      <h3>Standard claims</h3>
+      <table>
+        <caption class="visually-hidden">Standard claims in the <span th:text="${token.title()}">token</span></caption>
+        <thead><tr><th scope="col" class="col-claim">Claim</th><th scope="col">Value</th></tr></thead>
+        <tbody>
+        <tr th:each="claim : ${token.claims().standard()}">
+          <td><code th:text="${claim.name()}">iss</code></td>
+          <td th:if="${claim.present()}" class="mono" th:text="${claim.value()}">value</td>
+          <td th:unless="${claim.present()}" class="absent">not present</td>
+        </tr>
+        </tbody>
+      </table>
+
+      <h3>SiLAS claims (added by enrichment)</h3>
+      <table>
+        <caption class="visually-hidden">SiLAS claims in the <span th:text="${token.title()}">token</span></caption>
+        <thead><tr><th scope="col" class="col-claim">Claim</th><th scope="col">Value</th><th scope="col" class="col-note">Note</th></tr></thead>
+        <tbody>
+        <tr th:each="claim : ${token.claims().silas()}">
+          <td><code th:text="${claim.name()}">USER_NAME</code></td>
+          <td th:if="${claim.present()}" class="mono" th:text="${claim.value()}">value</td>
+          <td th:unless="${claim.present()}" class="absent">not present</td>
+          <td th:text="${claim.note()}">note</td>
+        </tr>
+        </tbody>
+      </table>
+
+      <th:block th:if="${!token.claims().other().isEmpty()}">
+        <h3>Other claims</h3>
+        <table>
+          <caption class="visually-hidden">Other claims in the <span th:text="${token.title()}">token</span></caption>
+          <thead><tr><th scope="col" class="col-claim">Claim</th><th scope="col">Value</th></tr></thead>
+          <tbody>
+          <tr th:each="claim : ${token.claims().other()}">
+            <td><code th:text="${claim.name()}">name</code></td>
+            <td class="mono" th:text="${claim.value()}">value</td>
+          </tr>
+          </tbody>
+        </table>
+      </th:block>
+
+      <h3>Raw header</h3>
+      <pre class="raw-header" th:text="${token.headerJson()}">{}</pre>
+      <h3>Raw payload</h3>
+      <pre class="raw-payload" th:text="${token.payloadJson()}">{}</pre>
+      <h3>Signature (base64url)</h3>
+      <pre class="raw-signature" th:text="${token.signature()}">signature</pre>
+    </th:block>
+  </section>
+
+  <p class="note">Headers on this page: no-store caching, strict CSP, no third-party scripts. Tokens are never logged or stored.</p>
+</main>
+</body>
+</html>

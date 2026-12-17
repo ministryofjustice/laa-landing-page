@@ -6,3 +6,5 @@ pluginManagement {
 }
 
 rootProject.name = 'laa-landing-page'
+
+include 'sso-test-app'

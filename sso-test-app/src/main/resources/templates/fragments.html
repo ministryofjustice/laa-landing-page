@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:fragment="head(title)">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title th:text="${title} + ' - SiLAS SSO Test Application'">SiLAS SSO Test Application</title>
+  <link rel="stylesheet" th:href="@{/css/sso-test.css}">
+</head>
+<body>
+<div th:fragment="header(environmentName)" class="bar">
+  <div>SiLAS SSO Test Application</div>
+  <span class="env" th:text="${environmentName}">TEST</span>
+</div>
+</body>
+</html>
