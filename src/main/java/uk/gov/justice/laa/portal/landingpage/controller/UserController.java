@@ -58,6 +58,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import uk.gov.justice.laa.datauserapi.contracts.response.CreateUserAccountResponse;
+import uk.gov.justice.laa.datauserapi.contracts.response.UserProfileDetailView;
 import uk.gov.justice.laa.portal.landingpage.client.UserDataApiClientException;
 import uk.gov.justice.laa.portal.landingpage.client.UserProfileQuery;
 import uk.gov.justice.laa.portal.landingpage.config.DataApiFeatureFlagService;
@@ -72,6 +73,7 @@ import uk.gov.justice.laa.portal.landingpage.dto.DeleteUserAttemptAuditEvent;
 import uk.gov.justice.laa.portal.landingpage.dto.DeleteUserSuccessAuditEvent;
 import uk.gov.justice.laa.portal.landingpage.dto.EntraUserDto;
 import uk.gov.justice.laa.portal.landingpage.dto.FirmDto;
+import uk.gov.justice.laa.portal.landingpage.dto.MultiFirmConversionUser;
 import uk.gov.justice.laa.portal.landingpage.dto.OfficeDto;
 import uk.gov.justice.laa.portal.landingpage.dto.UpdateUserAuditEvent;
 import uk.gov.justice.laa.portal.landingpage.dto.UserProfileDto;
@@ -123,6 +125,8 @@ import uk.gov.justice.laa.portal.landingpage.service.OfficeService;
 import uk.gov.justice.laa.portal.landingpage.service.RoleAssignmentService;
 import uk.gov.justice.laa.portal.landingpage.service.UserAccountStatusService;
 import uk.gov.justice.laa.portal.landingpage.service.UserDeletionApiService;
+import uk.gov.justice.laa.portal.landingpage.service.UserMultiFirmConversionAccessService;
+import uk.gov.justice.laa.portal.landingpage.service.UserMultiFirmConversionApiService;
 import uk.gov.justice.laa.portal.landingpage.service.UserProfileQueryService;
 import uk.gov.justice.laa.portal.landingpage.service.UserReactivationRequestService;
 import uk.gov.justice.laa.portal.landingpage.service.UserService;
@@ -175,6 +179,8 @@ public class UserController {
     private final DataApiFeatureFlagService dataApiFeatureFlagService;
     private final CreateUserApiService createUserApiService;
     private final UserDeletionApiService userDeletionApiService;
+    private final UserMultiFirmConversionApiService userMultiFirmConversionApiService;
+    private final UserMultiFirmConversionAccessService userMultiFirmConversionAccessService;
 
     @Value("${feature.flag.manage-users.data-api:false}")
     private boolean manageUsersDataApiEnabled;
@@ -574,6 +580,11 @@ public class UserController {
         model.addAttribute("isAccessGranted", isAccessGranted);
         model.addAttribute("canGrantUserAccess", !isAccessGranted && accessControlService.canGrantUserAccess(id));
         model.addAttribute("canDeleteUser", accessControlService.canDeleteUser(id));
+        boolean canConvertToMultiFirm = externalUser && !profile.multiFirmUser() && profile.accountStatus() != null
+                && userMultiFirmConversionAccessService.canConvertProfile(profile)
+                && (profile.accountStatus() != uk.gov.justice.laa.datauserapi.contracts.domain.UserAccountStatus.DEACTIVATED
+                    || !userReactivationRequestService.hasOpenReactivationRequestForProfile(profile.userProfileId()));
+        model.addAttribute("canConvertUserToMultiFirm", canConvertToMultiFirm);
         model.addAttribute(ModelAttributes.PAGE_TITLE, "Manage user - " + profile.fullName());
         return "manage-user-api";
     }
@@ -2513,12 +2524,21 @@ public class UserController {
      * Convert to Multi-Firm Flow - Show conversion form
      */
     @GetMapping("/users/edit/{id}/convert-to-multi-firm")
-    @PreAuthorize("@accessControlService.authenticatedUserHasPermission(T(uk.gov.justice.laa.portal.landingpage.entity.Permission).EDIT_EXTERNAL_USER)"
-            + "&& @accessControlService.canEditUser(#id)"
-            + "&& @accessControlService.authenticatedUserIsInternal()"
-            + "&& @accessControlService.authenticatedUserHasPermission(T(uk.gov.justice.laa.portal.landingpage.entity.Permission).CONVERT_USER_TO_MULTI_FIRM)")
+    @PreAuthorize("@userMultiFirmConversionAccessService.canConvert(#id)")
     public String convertToMultiFirm(@PathVariable String id, ConvertToMultiFirmForm convertToMultiFirmForm,
             Model model, HttpSession session, RedirectAttributes redirectAttributes) {
+
+        if (userMultiFirmConversionApiService.isEnabled()) {
+            UUID profileId = UUID.fromString(id);
+            UserProfileDetailView profile = userProfileQueryService.getMultiFirmConversionProfile(profileId);
+            String redirect = checkApiMultiFirmConversionPreconditions(profile, profileId, redirectAttributes);
+            if (redirect != null) {
+                return redirect;
+            }
+            MultiFirmConversionUser user = toMultiFirmConversionUser(profile);
+            populateMultiFirmConversionForm(user, convertToMultiFirmForm, model, session);
+            return "convert-to-multi-firm/index";
+        }
 
         UserProfileDto user = userService.getUserProfileById(id).orElseThrow();
 
@@ -2546,12 +2566,7 @@ public class UserController {
         }
 
 
-        // Pre-populate form from session if it exists
-        ConvertToMultiFirmForm sessionForm = getObjectFromHttpSession(session, "convertToMultiFirmForm", ConvertToMultiFirmForm.class).orElse(null);
-        if (sessionForm != null) {
-            convertToMultiFirmForm.setConvertToMultiFirm(sessionForm.isConvertToMultiFirm());
-        }
-
+        initialiseMultiFirmConversionAnswer(convertToMultiFirmForm, session);
         model.addAttribute("convertToMultiFirmForm", convertToMultiFirmForm);
         model.addAttribute("user", user);
         model.addAttribute(ModelAttributes.PAGE_TITLE, "Convert to multi-firm user - " + user.getFullName());
@@ -2559,10 +2574,7 @@ public class UserController {
     }
 
     @PostMapping("/users/edit/{id}/convert-to-multi-firm")
-    @PreAuthorize("@accessControlService.authenticatedUserHasPermission(T(uk.gov.justice.laa.portal.landingpage.entity.Permission).EDIT_EXTERNAL_USER)"
-            + " && @accessControlService.canEditUser(#id)"
-            + " && @accessControlService.authenticatedUserIsInternal()"
-            + " && @accessControlService.authenticatedUserHasPermission(T(uk.gov.justice.laa.portal.landingpage.entity.Permission).CONVERT_USER_TO_MULTI_FIRM)")
+    @PreAuthorize("@userMultiFirmConversionAccessService.canConvert(#id)")
     public String convertToMultiFirmPost(@PathVariable String id,
             @Valid ConvertToMultiFirmForm convertToMultiFirmForm,
             BindingResult result,
@@ -2570,6 +2582,58 @@ public class UserController {
             Authentication authentication,
             RedirectAttributes redirectAttributes,
             Model model) {
+
+        if (userMultiFirmConversionApiService.isEnabled()) {
+            UUID profileId = UUID.fromString(id);
+            UserProfileDetailView profile = userProfileQueryService.getMultiFirmConversionProfile(profileId);
+            String redirect = checkApiMultiFirmConversionPreconditions(profile, profileId, redirectAttributes);
+            if (redirect != null) {
+                return redirect;
+            }
+            MultiFirmConversionUser user = toMultiFirmConversionUser(profile);
+
+            if (result.hasErrors()) {
+                model.addAttribute("convertToMultiFirmForm", convertToMultiFirmForm);
+                model.addAttribute("user", user);
+                model.addAttribute(ModelAttributes.PAGE_TITLE, "Convert to multi-firm user - " + user.getFullName());
+                return "convert-to-multi-firm/index";
+            }
+
+            if (Boolean.FALSE.equals(convertToMultiFirmForm.getConvertToMultiFirm())) {
+                return "redirect:/admin/users/manage/" + profileId;
+            }
+
+            try {
+                userMultiFirmConversionApiService.convert(profile.userEntraObjectId());
+            } catch (UserDataApiClientException exception) {
+                if (exception.getStatusCode() == HTTP_CONFLICT) {
+                    log.warn("Multi-firm conversion conflicted: profileId={}", profileId);
+                    redirectAttributes.addFlashAttribute("errorMessage",
+                            "This user can't be converted to a multi-firm user");
+                    return "redirect:/admin/users/manage/" + profileId;
+                }
+                if (exception.getStatusCode() == HTTP_BAD_REQUEST) {
+                    model.addAttribute("errorMessage",
+                            "The conversion could not be completed. Check your answers and try again.");
+                    model.addAttribute("convertToMultiFirmForm", convertToMultiFirmForm);
+                    model.addAttribute("user", user);
+                    model.addAttribute(ModelAttributes.PAGE_TITLE,
+                            "Convert to multi-firm user - " + user.getFullName());
+                    return "convert-to-multi-firm/index";
+                }
+                throw exception;
+            }
+
+            UserProfileDetailView actor = userProfileQueryService.getCurrentProfile();
+            CurrentUserDto currentUser = new CurrentUserDto();
+            currentUser.setUserId(actor.userEntraObjectId());
+            currentUser.setName(actor.fullName());
+            eventService.logEvent(new ConvertToMultiFirmAuditEvent(currentUser, profile.userEntraObjectId(), id));
+            log.info("Successfully converted user profile {} to multi-firm status", profileId);
+            redirectAttributes.addFlashAttribute("successMessage",
+                    "User has been successfully converted to a multi-firm user");
+            return "redirect:/admin/users/manage/" + profileId;
+        }
 
         UserProfileDto user = userService.getUserProfileById(id).orElseThrow();
 
@@ -2595,7 +2659,7 @@ public class UserController {
         }
 
         // If user chose not to convert, redirect back to manage user page
-        if (Boolean.FALSE.equals(convertToMultiFirmForm.isConvertToMultiFirm())) {
+        if (Boolean.FALSE.equals(convertToMultiFirmForm.getConvertToMultiFirm())) {
             return "redirect:/admin/users/manage/" + UUID.fromString(id);
         }
 
@@ -2620,11 +2684,61 @@ public class UserController {
             return "redirect:/admin/users/manage/" + UUID.fromString(id);
 
         } catch (Exception e) {
-            log.error("Failed to convert user {} to multi-firm: {}", id, e.getMessage(), e);
-            model.addAttribute("errorMessage", "Failed to convert user to multi-firm: " + e.getMessage());
+            log.error("Failed to convert user to multi-firm: profileId={}", id, e);
+            model.addAttribute("errorMessage", "Unable to complete the conversion. Please try again later.");
             model.addAttribute("convertToMultiFirmForm", convertToMultiFirmForm);
             model.addAttribute("user", user);
             return "convert-to-multi-firm/index";
+        }
+    }
+
+    private String checkApiMultiFirmConversionPreconditions(UserProfileDetailView profile, UUID profileId,
+                                                            RedirectAttributes redirectAttributes) {
+        if (profile.userEntraObjectId() == null || profile.accountStatus() == null) {
+            throw new UserDataApiClientException("User profile data is incomplete", 503);
+        }
+        if (profile.userType() != uk.gov.justice.laa.datauserapi.contracts.domain.UserType.EXTERNAL) {
+            log.warn("Attempt to convert internal user profile {} to multi-firm", profileId);
+            throw new RuntimeException("Only external users can be converted to multi-firm users");
+        }
+        if (profile.multiFirmUser()) {
+            log.warn("Attempt to convert user profile {} who is already multi-firm", profileId);
+            redirectAttributes.addFlashAttribute("errorMessage", "This user is already a multi-firm user");
+            return "redirect:/admin/users/manage/" + profileId;
+        }
+        if (profile.accountStatus() == uk.gov.justice.laa.datauserapi.contracts.domain.UserAccountStatus.DEACTIVATED
+                && userReactivationRequestService.hasOpenReactivationRequestForProfile(profileId)) {
+            log.warn("Attempt to convert deactivated user profile {} with an open reactivation request", profileId);
+            redirectAttributes.addFlashAttribute("errorMessage",
+                    "This user is deactivated. There is an open reactivation request. "
+                            + "The request must be closed before try convert the user to multi-firm user.");
+            return "redirect:/admin/users/manage/" + profileId;
+        }
+        return null;
+    }
+
+    private MultiFirmConversionUser toMultiFirmConversionUser(UserProfileDetailView profile) {
+        return new MultiFirmConversionUser(profile.userProfileId(), profile.fullName());
+    }
+
+    private void populateMultiFirmConversionForm(MultiFirmConversionUser user,
+                                                  ConvertToMultiFirmForm form,
+                                                  Model model,
+                                                  HttpSession session) {
+        initialiseMultiFirmConversionAnswer(form, session);
+        model.addAttribute("convertToMultiFirmForm", form);
+        model.addAttribute("user", user);
+        model.addAttribute(ModelAttributes.PAGE_TITLE, "Convert to multi-firm user - " + user.getFullName());
+    }
+
+    private void initialiseMultiFirmConversionAnswer(ConvertToMultiFirmForm form, HttpSession session) {
+        ConvertToMultiFirmForm sessionForm = getObjectFromHttpSession(
+                session, "convertToMultiFirmForm", ConvertToMultiFirmForm.class).orElse(null);
+        if (sessionForm != null) {
+            form.setConvertToMultiFirm(sessionForm.getConvertToMultiFirm());
+        }
+        if (form.getConvertToMultiFirm() == null) {
+            form.setConvertToMultiFirm(false);
         }
     }
 
@@ -3545,6 +3659,10 @@ public class UserController {
         if (path.startsWith("/admin/user/create/")) {
             return DataApiErrorResponses.toErrorView(ex, request, "Not found",
                     "The firm or account could not be found. Go back and check your answers.");
+        }
+        if (path.endsWith("/convert-to-multi-firm")) {
+            return DataApiErrorResponses.toErrorView(ex, request, "User not found",
+                    "We could not find this user. Go back and check the details.");
         }
         return handleUserProfileQueryFailure(ex, request);
     }

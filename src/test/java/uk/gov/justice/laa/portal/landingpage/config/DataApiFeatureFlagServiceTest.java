@@ -39,4 +39,19 @@ class DataApiFeatureFlagServiceTest {
             assertThat(flags.isUserDeleteDataApiEnabled()).isEqualTo(deleteEnabled);
         }
     }
+
+    @Test
+    void convertToMultiFirmFlagIsIndependentFromManageUsersFlag() {
+        try (AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext()) {
+            context.getEnvironment().getPropertySources().addFirst(new MapPropertySource("test", Map.of(
+                    "feature.flag.manage-users.data-api", "false",
+                    "feature.flag.convert-user-to-multi-firm.data-api", "true")));
+            context.register(DataApiFeatureFlagService.class);
+            context.refresh();
+
+            DataApiFeatureFlagService flags = context.getBean(DataApiFeatureFlagService.class);
+            assertThat(flags.isManageUsersDataApiEnabled()).isFalse();
+            assertThat(flags.isConvertUserToMultiFirmDataApiEnabled()).isTrue();
+        }
+    }
 }

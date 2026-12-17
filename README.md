@@ -182,7 +182,7 @@ If a pipeline is picking up a vulnerability that you wish to add to the ignore l
 
 ## Current-user permissions
 
-Manage Your Users uses its existing database-backed authorisation by default. Keep `FEATURE_FLAG_CURRENT_USER_PERMISSIONS`, `FEATURE_FLAG_MANAGE_USERS_DATA_API`, and `FEATURE_FLAG_MANAGE_USERS_ASSIGN_ROLES_DATA_API` set to `false` to run the legacy flow without fetching a permissions snapshot. The flags are independent of Firm Directory and default to `false`.
+Manage Your Users uses its existing database-backed authorisation by default. Keep `FEATURE_FLAG_CURRENT_USER_PERMISSIONS`, `FEATURE_FLAG_MANAGE_USERS_DATA_API`, `FEATURE_FLAG_CONVERT_USER_TO_MULTI_FIRM_DATA_API`, and `FEATURE_FLAG_MANAGE_USERS_ASSIGN_ROLES_DATA_API` set to `false` to run the legacy flow without fetching a permissions snapshot. The flags are independent of Firm Directory and default to `false`.
 
 Set `FEATURE_FLAG_CURRENT_USER_PERMISSIONS=true` to enable User Data API permission hints for Manage Users navigation and external-user view/edit controls. The flag defaults to `false` and requires `SPRING_SESSION_JDBC_ENABLED=true`; the app rejects configuration that would store permissions only in memory. Set `USER_DATA_API_CALLS_ENABLED=true` to fetch permissions: when API calls are disabled, the home page hides Manage Your Users and affected manage-user pages show the service-error page without making an HTTP request. Firm Directory is configured separately. Set `USER_DATA_API_BASE_URL` and `USER_DATA_API_SCOPE` for the target environment. The existing Entra on-behalf-of flow must issue a delegated User Data API token with `user_data.read` or `user_data.admin` and the user's roles claim.
 
@@ -195,6 +195,10 @@ The endpoint is read-only: it lists the signed-in actor's permissions, not wheth
 Set `FEATURE_FLAG_MANAGE_USERS_DATA_API=true` and `USER_DATA_API_CALLS_ENABLED=true` only against a User Data API deployment that implements both profile queries and the current-user permissions endpoint. API-backed mode also enables the JDBC-backed permissions snapshot and requires `SPRING_SESSION_JDBC_ENABLED=true`. The Manage Your Users list calls `GET /api/v1/queries/user-profiles` and the profile page calls `GET /api/v1/queries/user-profiles/{userProfileId}`, using a delegated token for the signed-in actor. The portal sends user-selected search filters, not an actor firm constraint; the API applies its own OPA query restrictions.
 
 Before calling the profile endpoint, `@PreAuthorize` requires `VIEW_EXTERNAL_USER` or `VIEW_INTERNAL_USER` in the actor's current session snapshot. This is a general read gate, not a decision about the target profile: OPA checks the target on every call. Denied or unavailable API reads never fall back to the local store. The API-backed profile shows details, firm, roles and offices, and retains **Manage access** and **Delete user** for eligible profiles. The delete link and journey use the existing local authorisation checks; deletion uses the API when `FEATURE_FLAG_USER_DELETE_DATA_API` is enabled. Home navigation, the users list guard, and the legacy **Manage access** action still use local authorisation checks. Legacy profile reads and legacy writes keep their existing authorisation.
+
+### API-backed convert to multi-firm
+
+Set `FEATURE_FLAG_CONVERT_USER_TO_MULTI_FIRM_DATA_API=true` to use the User Data API for the Convert to multi-firm journey while leaving the other Manage Your Users paths on their existing flags. The flag defaults to `false` and requires `USER_DATA_API_CALLS_ENABLED=true`, `SPRING_SESSION_JDBC_ENABLED=true`, and an API deployment that supports `GET /api/v1/me`, `GET /current-user/permissions`, `GET /api/v1/queries/user-profiles/{userProfileId}`, and `POST /api/v1/commands/users/convert-to-multi-firm`. The open-reactivation-request check remains database-backed in SiLAS.
 
 ### API-backed role assignment
 

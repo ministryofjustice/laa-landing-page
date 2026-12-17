@@ -692,4 +692,10 @@ public class UserReactivationRequestService {
                 .anyMatch(request -> (request.getStatus() == ReactivationRequestStatus.IN_REVIEW
                         || request.getStatus() == ReactivationRequestStatus.INFORMATION_REQUIRED));
     }
+
+    public boolean hasOpenReactivationRequestForProfile(UUID profileId) {
+        return userActivationRequestRepository.findTopForEachUserProfileId(List.of(profileId)).stream()
+                .anyMatch(request -> request.getStatus() == ReactivationRequestStatus.IN_REVIEW
+                        || request.getStatus() == ReactivationRequestStatus.INFORMATION_REQUIRED);
+    }
 }

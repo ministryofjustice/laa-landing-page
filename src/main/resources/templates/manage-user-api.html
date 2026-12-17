@@ -16,6 +16,16 @@
         </ol>
     </nav>
     <main class="govuk-main-wrapper" id="main-content">
+        <div th:if="${errorMessage}" class="govuk-error-summary" role="alert"
+             aria-labelledby="conversion-error-title" data-module="govuk-error-summary">
+            <h2 class="govuk-error-summary__title" id="conversion-error-title">There is a problem</h2>
+            <div class="govuk-error-summary__body"><p th:text="${errorMessage}"></p></div>
+        </div>
+        <div th:if="${successMessage}" class="govuk-notification-banner govuk-notification-banner--success" role="status">
+            <div class="govuk-notification-banner__content">
+                <p class="govuk-notification-banner__heading" th:text="${successMessage}"></p>
+            </div>
+        </div>
         <div th:if="${roleAssignmentSuccess}" class="govuk-notification-banner govuk-notification-banner--success" role="status">
             <div class="govuk-notification-banner__content">
                 <p class="govuk-notification-banner__heading" th:text="${roleAssignmentSuccess}"></p>
@@ -45,6 +55,14 @@
             <div class="govuk-summary-list__row" th:if="${profile.firmName() != null or profile.firmId() != null}">
                 <dt class="govuk-summary-list__key">Firm</dt>
                 <dd class="govuk-summary-list__value" th:text="${profile.firmName() ?: profile.firmId()}"></dd>
+            </div>
+            <div class="govuk-summary-list__row" th:if="${externalUser}">
+                <dt class="govuk-summary-list__key">Multi-firm access</dt>
+                <dd class="govuk-summary-list__value" th:text="${profile.multiFirmUser() ? 'Yes' : 'No'}"></dd>
+                <dd class="govuk-summary-list__actions">
+                    <a th:if="${canConvertUserToMultiFirm}" class="govuk-link"
+                       th:href="@{/admin/users/edit/{id}/convert-to-multi-firm(id=${profile.userProfileId()})}">Convert to multi-firm</a>
+                </dd>
             </div>
         </dl>
         <h2 class="govuk-heading-m">Assigned roles</h2>

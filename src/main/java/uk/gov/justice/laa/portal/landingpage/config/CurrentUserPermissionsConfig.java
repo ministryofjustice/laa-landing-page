@@ -24,24 +24,43 @@ import uk.gov.justice.laa.portal.landingpage.service.CurrentUserPermissionsServi
 import java.util.List;
 
 @Configuration
-@ConditionalOnExpression("${feature.flag.current-user-permissions:false} or ${feature.flag.manage-users.data-api:false}")
+@ConditionalOnExpression("${feature.flag.current-user-permissions:false} or "
+        + "${feature.flag.manage-users.data-api:false} or "
+        + "${feature.flag.convert-user-to-multi-firm.data-api:false}")
 @Slf4j
 public class CurrentUserPermissionsConfig implements WebMvcConfigurer, HandlerInterceptor {
 
     private static final String MODEL_ATTRIBUTE = "userDataPermissions";
     private final CurrentUserPermissionsService permissionsService;
+    private final boolean currentUserPermissionsEnabled;
+    private final boolean manageUsersApiEnabled;
+    private final boolean convertUserToMultiFirmApiEnabled;
 
     public CurrentUserPermissionsConfig(CurrentUserPermissionsService permissionsService,
-                                        @Value("${SPRING_SESSION_JDBC_ENABLED:false}") boolean jdbcSessionsEnabled) {
+                                        @Value("${SPRING_SESSION_JDBC_ENABLED:false}") boolean jdbcSessionsEnabled,
+                                        @Value("${feature.flag.current-user-permissions:false}")
+                                                boolean currentUserPermissionsEnabled,
+                                        @Value("${feature.flag.manage-users.data-api:false}") boolean manageUsersApiEnabled,
+                                        @Value("${feature.flag.convert-user-to-multi-firm.data-api:false}")
+                                                boolean convertUserToMultiFirmApiEnabled) {
         Assert.state(jdbcSessionsEnabled,
                 "Current-user permissions require SPRING_SESSION_JDBC_ENABLED=true");
         this.permissionsService = permissionsService;
+        this.currentUserPermissionsEnabled = currentUserPermissionsEnabled;
+        this.manageUsersApiEnabled = manageUsersApiEnabled;
+        this.convertUserToMultiFirmApiEnabled = convertUserToMultiFirmApiEnabled;
     }
 
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
-        registry.addInterceptor(this).addPathPatterns("/home", "/admin/users", "/admin/users/manage/*",
-                "/admin/users/manage/*/assign-roles");
+        var interceptor = registry.addInterceptor(this);
+        if (currentUserPermissionsEnabled || manageUsersApiEnabled) {
+            interceptor.addPathPatterns("/home", "/admin/users", "/admin/users/manage/*",
+                    "/admin/users/manage/*/assign-roles");
+        }
+        if (convertUserToMultiFirmApiEnabled) {
+            interceptor.addPathPatterns("/admin/users/edit/*/convert-to-multi-firm");
+        }
     }
 
     @Override

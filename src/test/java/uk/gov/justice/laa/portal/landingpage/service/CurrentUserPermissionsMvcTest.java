@@ -100,7 +100,7 @@ class CurrentUserPermissionsMvcTest {
         var exceptionResolver = new ExceptionHandlerExceptionResolver();
         exceptionResolver.afterPropertiesSet();
         var permissionsConfig = new CurrentUserPermissionsConfig(
-                new CurrentUserPermissionsService(authorizedClients, client), true);
+                new CurrentUserPermissionsService(authorizedClients, client), true, true, false, false);
         mvc = MockMvcBuilders.standaloneSetup(protectedPage, firmController)
                 .addMappedInterceptors(new String[]{"/home", "/admin/users"}, permissionsConfig)
                 .setHandlerExceptionResolvers(new OAuth2ExceptionResolver(), exceptionResolver)
@@ -270,7 +270,8 @@ class CurrentUserPermissionsMvcTest {
     void disabledDataApiFailsClosedWithoutMakingAnApiCall() throws Exception {
         stubToken(authentication);
         var config = new CurrentUserPermissionsConfig(
-                new CurrentUserPermissionsService(authorizedClients, new DoNothingUserDataApiClient()), true);
+                new CurrentUserPermissionsService(authorizedClients, new DoNothingUserDataApiClient()),
+                true, true, false, false);
         var disabledMvc = MockMvcBuilders.standaloneSetup(protectedPage)
                 .addMappedInterceptors(new String[]{"/home", "/admin/users"}, config)
                 .setViewResolvers(new InternalResourceViewResolver("/", ".html"))
@@ -370,7 +371,7 @@ class CurrentUserPermissionsMvcTest {
         context.registerBean("accessControlService", AccessControlService.class,
                 () -> new AccessControlService(null, loginService, null, null, null, null, null));
         context.registerBean(UserController.class, () -> new UserController(loginService, null, null, null, null,
-                null,                 null, null, null, null, null, null, null, null, null, null, queries, null, null, null));
+                null, null, null, null, null, null, null, null, null, null, null, queries, null, null, null, null, null));
         context.refresh();
         return context;
     }
@@ -378,7 +379,7 @@ class CurrentUserPermissionsMvcTest {
     private MockMvc profileMvc(AnnotationConfigApplicationContext context) {
         return MockMvcBuilders.standaloneSetup(context.getBean(UserController.class))
                 .addMappedInterceptors(new String[]{"/admin/users/manage/*"}, new CurrentUserPermissionsConfig(
-                        new CurrentUserPermissionsService(authorizedClients, client), true))
+                        new CurrentUserPermissionsService(authorizedClients, client), true, false, true, false))
                 .build();
     }
 

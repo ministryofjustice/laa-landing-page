@@ -26,10 +26,11 @@ import static org.mockito.Mockito.verifyNoInteractions;
 class CurrentUserPermissionsConfigTest {
 
     @Test
-    void startsWithoutPermissionsConfigurationWhenBothFlagsAreOff() {
+    void startsWithoutPermissionsConfigurationWhenAllFeatureFlagsAreOff() {
         try (var context = context(Map.of(
                 "feature.flag.current-user-permissions", "false",
                 "feature.flag.manage-users.data-api", "false",
+                "feature.flag.convert-user-to-multi-firm.data-api", "false",
                 "app.enable.user.data.api.call", "false",
                 "SPRING_SESSION_JDBC_ENABLED", "false"))) {
             context.refresh();
@@ -38,7 +39,8 @@ class CurrentUserPermissionsConfigTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"feature.flag.current-user-permissions", "feature.flag.manage-users.data-api"})
+    @ValueSource(strings = {"feature.flag.current-user-permissions", "feature.flag.manage-users.data-api",
+        "feature.flag.convert-user-to-multi-firm.data-api"})
     void startsEnabledFeatureWhenApiCallsAreDisabled(String flag) {
         try (var context = context(Map.of(flag, "true",
                 "app.enable.user.data.api.call", "false", "SPRING_SESSION_JDBC_ENABLED", "true"))) {
@@ -48,7 +50,8 @@ class CurrentUserPermissionsConfigTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"feature.flag.current-user-permissions", "feature.flag.manage-users.data-api"})
+    @ValueSource(strings = {"feature.flag.current-user-permissions", "feature.flag.manage-users.data-api",
+        "feature.flag.convert-user-to-multi-firm.data-api"})
     void startsEnabledFeatureWhenApiCallsAndJdbcSessionsAreEnabled(String flag) {
         try (var context = context(Map.of(flag, "true",
                 "app.enable.user.data.api.call", "true", "SPRING_SESSION_JDBC_ENABLED", "true"))) {

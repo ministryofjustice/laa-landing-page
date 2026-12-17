@@ -116,7 +116,7 @@ class CreateUserDataApiJourneyMvcTest {
                 firmService, new MapperConfig().modelMapper(), accessControlService, roleAssignmentService,
                 emailValidationService, appRoleService, appService, userAccountStatusService, notificationService,
                 userReactivationRequestService, uiLabelsProperties, new StatusTagClassUtil(), null,
-                dataApiFeatureFlagService, createUserApiService, userDeletionApiService);
+                dataApiFeatureFlagService, createUserApiService, userDeletionApiService, null, null);
         FirmSearchController firmSearchController = new FirmSearchController(loginService, firmService,
                 accessControlService, dataApiFeatureFlagService, createUserApiService);
         mockMvc = MockMvcBuilders.standaloneSetup(userController, firmSearchController)

@@ -8,6 +8,7 @@ import uk.gov.justice.laa.datauserapi.contracts.domain.UserAccountStatus;
 import uk.gov.justice.laa.datauserapi.contracts.domain.UserProfileSilasStatus;
 import uk.gov.justice.laa.datauserapi.contracts.domain.UserType;
 import uk.gov.justice.laa.datauserapi.contracts.request.BulkDeactivateFirmUsersRequest;
+import uk.gov.justice.laa.datauserapi.contracts.request.ConvertToMultiFirmRequest;
 import uk.gov.justice.laa.datauserapi.contracts.request.CreateUserAccountRequest;
 import uk.gov.justice.laa.datauserapi.contracts.request.DeleteUserRequest;
 import uk.gov.justice.laa.datauserapi.contracts.response.CommandResult;
@@ -103,6 +104,12 @@ public class DoNothingUserDataApiClient implements UserDataApiClient {
     @Override
     public CommandResult deleteUser(String userAccessToken, String userOid, String correlationId,
                                     DeleteUserRequest request) {
+        throw disabled();
+    }
+
+    @Override
+    public CommandResult convertUserToMultiFirm(String userAccessToken, String userOid, String correlationId,
+                                                 ConvertToMultiFirmRequest request) {
         throw disabled();
     }
 

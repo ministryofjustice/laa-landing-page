@@ -67,6 +67,25 @@ class CurrentUserPermissionsNavigationTest {
     }
 
     @Test
+    void apiBackedProfileRendersConversionOutcomeMessages() {
+        var servletContext = new MockServletContext();
+        var webApplication = JakartaServletWebApplication.buildApplication(servletContext);
+        var exchange = webApplication.buildExchange(new MockHttpServletRequest(servletContext), new MockHttpServletResponse());
+        var context = new WebContext(exchange);
+        UUID id = UUID.randomUUID();
+        var profile = new UserProfileDetailView(id, true, UserType.EXTERNAL, "bob@example.test", "Bob",
+                "Legal Services", "12345", false, null, null, true, null, false, true, List.of(), List.of());
+        context.setVariables(Map.of("profile", profile, "user", Map.of("id", id), "externalUser", true,
+                "isAccessGranted", false, "canGrantUserAccess", false,
+                "successMessage", "User has been successfully converted to a multi-firm user",
+                "errorMessage", "This user can't be converted to a multi-firm user"));
+
+        assertThat(templateEngine().process("manage-user-api", Set.of("#main-content"), context))
+                .contains("User has been successfully converted to a multi-firm user",
+                        "This user can&#39;t be converted to a multi-firm user");
+    }
+
+    @Test
     void manageAccessRequiresAssignmentPermissionForExternalUsersWhenEnabled() {
         var servletContext = new MockServletContext();
         var webApplication = JakartaServletWebApplication.buildApplication(servletContext);
