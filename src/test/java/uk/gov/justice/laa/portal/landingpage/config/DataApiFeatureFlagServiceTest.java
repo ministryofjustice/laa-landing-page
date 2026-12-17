@@ -21,6 +21,7 @@ class DataApiFeatureFlagServiceTest {
             DataApiFeatureFlagService flags = context.getBean(DataApiFeatureFlagService.class);
             assertThat(flags.isCreateUserDataApiEnabled()).isFalse();
             assertThat(flags.isUserDeleteDataApiEnabled()).isFalse();
+            assertThat(flags.isUserActivationDataApiEnabled()).isFalse();
         }
     }
 

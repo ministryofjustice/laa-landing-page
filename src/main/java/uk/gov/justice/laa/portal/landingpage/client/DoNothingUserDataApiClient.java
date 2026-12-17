@@ -9,7 +9,10 @@ import uk.gov.justice.laa.datauserapi.contracts.domain.UserProfileSilasStatus;
 import uk.gov.justice.laa.datauserapi.contracts.domain.UserType;
 import uk.gov.justice.laa.datauserapi.contracts.request.BulkDeactivateFirmUsersRequest;
 import uk.gov.justice.laa.datauserapi.contracts.request.CreateUserAccountRequest;
+import uk.gov.justice.laa.datauserapi.contracts.request.DeactivateUserRequest;
 import uk.gov.justice.laa.datauserapi.contracts.request.DeleteUserRequest;
+import uk.gov.justice.laa.datauserapi.contracts.request.ReactivateUserRequest;
+import uk.gov.justice.laa.datauserapi.contracts.request.UpdateUserDetailsRequest;
 import uk.gov.justice.laa.datauserapi.contracts.response.CommandResult;
 import uk.gov.justice.laa.datauserapi.contracts.response.CreateUserAccountResponse;
 import uk.gov.justice.laa.datauserapi.contracts.response.FirmOfficesResponse;
@@ -18,6 +21,7 @@ import uk.gov.justice.laa.datauserapi.contracts.response.FirmResponse;
 import uk.gov.justice.laa.datauserapi.contracts.response.FirmSearchResponse;
 import uk.gov.justice.laa.datauserapi.contracts.response.UserAccountSummaryPage;
 import uk.gov.justice.laa.datauserapi.contracts.response.UserProfileDetailView;
+import uk.gov.justice.laa.datauserapi.contracts.response.UserView;
 import uk.gov.justice.laa.portal.landingpage.dto.CurrentUserPermissions;
 
 import java.util.UUID;
@@ -56,6 +60,17 @@ public class DoNothingUserDataApiClient implements UserDataApiClient {
 
     @Override
     public UserProfileDetailView queryUserProfileById(String userAccessToken, String userOid, String correlationId, UUID profileId) {
+        throw disabled();
+    }
+
+    @Override
+    public UserView queryUserAccount(String userAccessToken, String userOid, String correlationId, UUID entraObjectId) {
+        throw disabled();
+    }
+
+    @Override
+    public CommandResult updateUserDetails(String userAccessToken, String userOid, String correlationId,
+                                           UpdateUserDetailsRequest request) {
         throw disabled();
     }
 
@@ -106,6 +121,18 @@ public class DoNothingUserDataApiClient implements UserDataApiClient {
         throw disabled();
     }
 
+    @Override
+    public CommandResult deactivateUser(String userAccessToken, String userOid, String correlationId,
+                                        DeactivateUserRequest request) {
+        throw disabled();
+    }
+
+    @Override
+    public CommandResult reactivateUser(String userAccessToken, String userOid, String correlationId,
+                                        ReactivateUserRequest request) {
+        throw disabled();
+    }
+
     private UserDataApiClientException disabled() {
         logger.error("Data API call requested but USER_DATA_API_CALLS_ENABLED=false");
         return new UserDataApiClientException("Data API calls are disabled", 503);
@@ -117,8 +144,14 @@ public class DoNothingUserDataApiClient implements UserDataApiClient {
     }
 
     @Override
-    public RoleAssignmentContract.Result assignAppRoles(String userAccessToken, String userOid, String correlationId,
-                                                         RoleAssignmentContract.Command command) {
+    public CommandResult assignAppRoles(String userAccessToken, String userOid, String correlationId,
+                                         RoleAssignmentContract.Command command) {
+        throw disabled();
+    }
+
+    @Override
+    public CommandResult updateAppRoles(String userAccessToken, String userOid, String correlationId,
+                                         RoleAssignmentContract.UpdateCommand command) {
         throw disabled();
     }
 }

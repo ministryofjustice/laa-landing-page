@@ -11,7 +11,7 @@
 
 <body>
     <nav aria-label="Breadcrumb" class="govuk-breadcrumbs" id="breadcrumbs">
-        <a class="govuk-back-link" th:href="@{/admin/users/edit/{id}/cancel(id=${user.id})}">
+        <a class="govuk-back-link" th:href="@{/admin/users/edit/{id}/details(id=${user.id})}">
             Back </a>
     </nav>
     <main class="govuk-main-wrapper" id="main-content">
@@ -37,6 +37,11 @@
                                 <dt class="govuk-summary-list__key" th:text="${uiLabels.email}">Email</dt>
                                 <dd class="govuk-summary-list__value">
                                     <span th:text="*{email}"></span>
+                                </dd>
+                                <dd class="govuk-summary-list__actions">
+                                    <a th:href="@{/admin/users/edit/{id}/details(id=${user.id})}" class="govuk-link">
+                                        Change<span class="govuk-visually-hidden"> email</span>
+                                    </a>
                                 </dd>
                             </div>
                             <div class="govuk-summary-list__row">
@@ -67,7 +72,7 @@
                     </div>
                 </div>
                 <h2 class="govuk-heading-m">Edit user details</h2>
-                <p class="govuk-body">When you confirm, this user details will be updated.
+                <p class="govuk-body">When you confirm, this user's details will be updated.
                 </p>
                 <div class="govuk-button-group">
                     <button type="submit" class="govuk-button" data-module="govuk-button" data-prevent-double-click="true">Confirm</button>

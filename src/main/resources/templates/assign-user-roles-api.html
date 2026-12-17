@@ -1,11 +1,13 @@
 <!DOCTYPE html>
-<html lang="en" th:replace="~{layout :: layout(title=~{::title}, mainContent=~{::#main-content}, pageCategory=${'manage-user'})}"
+<html lang="en" th:replace="~{layout :: layout(title=~{::title}, mainContent=~{::#main-content}, pageCategory=${'edit-user'}, breadcrumbs=~{::#breadcrumbs})}"
       xmlns:th="http://www.thymeleaf.org">
-<head><title>Edit access</title></head>
+<head><title>Edit - User Roles</title></head>
 <body>
+<nav aria-label="Breadcrumb" class="govuk-breadcrumbs" id="breadcrumbs">
+    <a class="govuk-back-link"
+       th:href="${backUrl != null ? backUrl : '/admin/users/manage/' + profile.userProfileId()}">Back</a>
+</nav>
 <main class="govuk-main-wrapper" id="main-content">
-    <a class="govuk-back-link" th:href="@{/admin/users/manage/{id}(id=${profile.userProfileId()})}">Back to user profile</a>
-    <h1 class="govuk-heading-xl" th:text="|Edit access for ${profile.fullName()}|">Edit access</h1>
     <div th:if="${errorMessage}" class="govuk-error-summary" role="alert"
          aria-labelledby="assign-role-error-summary-title"
          aria-describedby="assign-role-error-summary-description"
@@ -13,27 +15,44 @@
         <h2 class="govuk-error-summary__title" id="assign-role-error-summary-title">There is a problem</h2>
         <div class="govuk-error-summary__body" id="assign-role-error-summary-description">
             <ul class="govuk-list govuk-error-summary__list">
-                <li><a href="#role-options" th:text="${errorMessage}"></a></li>
+                <li><a th:href="${roles == null or roles.isEmpty() ? '#role-options' : '#role-input-' + roles.get(0).id}"
+                       th:text="${errorMessage}"></a></li>
             </ul>
         </div>
     </div>
-    <p class="govuk-body" th:if="${assignableRoles.isEmpty()}">There are no roles available to assign.</p>
-    <form th:unless="${assignableRoles.isEmpty()}" method="post"
-          th:action="@{/admin/users/manage/{id}/assign-roles(id=${profile.userProfileId()})}">
-        <div class="govuk-form-group">
-            <fieldset class="govuk-fieldset" id="role-options">
-                <legend class="govuk-fieldset__legend govuk-fieldset__legend--m">Select roles to assign</legend>
-                <div class="govuk-checkboxes" data-module="govuk-checkboxes">
-                    <div class="govuk-checkboxes__item" th:each="role : ${assignableRoles}">
+    <form method="post"
+          th:action="@{/admin/users/manage/{id}/assign-roles/roles(id=${profile.userProfileId()})}">
+        <input type="hidden" name="selectedAppIndex" th:value="${selectedAppIndex}">
+        <div class="govuk-form-group" th:classappend="${errorMessage} ? 'govuk-form-group--error'">
+            <fieldset class="govuk-fieldset" aria-describedby="roles-hint"
+                      th:attr="aria-describedby=${errorMessage} ? 'roles-hint roles-error' : 'roles-hint'">
+                <legend class="govuk-fieldset__legend govuk-fieldset__legend--l">
+                    <h1 class="govuk-fieldset__heading"
+                        th:text="|Which roles will ${profile.fullName()} be granted for ${currentApp.name}?|">Which roles will this user be granted?</h1>
+                </legend>
+                <div id="roles-hint" class="govuk-hint">
+                    Select all roles this user should have for this service. Unselecting a role they
+                    already have will remove it.
+                </div>
+                <p th:if="${errorMessage}" id="roles-error" class="govuk-error-message">
+                    <span class="govuk-visually-hidden">Error:</span>
+                    <span th:text="${errorMessage}"></span>
+                </p>
+                <div class="govuk-checkboxes govuk-!-padding-top-3" data-module="govuk-checkboxes">
+                    <div class="govuk-checkboxes__item" th:each="role : ${roles}">
                         <input class="govuk-checkboxes__input" type="checkbox" name="appRoleIds"
-                               th:id="|role-${role.appRoleId()}|" th:value="${role.appRoleId()}">
-                        <label class="govuk-label govuk-checkboxes__label" th:for="|role-${role.appRoleId()}|"
-                               th:text="${role.appRoleName()}"></label>
+                               th:id="|role-input-${role.id}|" th:value="${role.id}" th:checked="${role.selected}">
+                        <label class="govuk-label govuk-checkboxes__label" th:for="|role-input-${role.id}|"
+                               th:text="${role.name}"></label>
+                        <div class="govuk-hint govuk-checkboxes__hint" th:text="${role.description}"></div>
                     </div>
                 </div>
             </fieldset>
         </div>
-        <button class="govuk-button" type="submit">Save</button>
+        <div class="govuk-button-group">
+            <button class="govuk-button" type="submit">Continue</button>
+            <a class="govuk-link" th:href="@{/admin/users/manage/{id}(id=${profile.userProfileId()})}">Cancel</a>
+        </div>
     </form>
 </main>
 </body>

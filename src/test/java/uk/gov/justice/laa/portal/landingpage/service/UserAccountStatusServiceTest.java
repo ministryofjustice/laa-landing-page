@@ -77,6 +77,9 @@ public class UserAccountStatusServiceTest {
     @Mock
     private UserReactivationRequestService userReactivationRequestService;
 
+    @Mock
+    private UserActivationApiService userActivationApiService;
+
     @InjectMocks
     private UserAccountStatusService userAccountStatusService;
 
@@ -91,7 +94,8 @@ public class UserAccountStatusServiceTest {
                 userService,
                 userProfileRepository, eventService,
                 disableTypeResolver, userEnablementPolicy,
-                userReactivationRequestService, notificationService);
+                userReactivationRequestService, userActivationApiService, notificationService);
+        org.mockito.Mockito.lenient().when(userActivationApiService.isEnabled()).thenReturn(false);
         org.mockito.Mockito.lenient().when(disableTypeResolver.resolve(any())).thenReturn(DisableType.NONE);
     }
 

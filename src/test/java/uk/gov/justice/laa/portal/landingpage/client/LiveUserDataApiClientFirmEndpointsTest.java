@@ -195,4 +195,44 @@ class LiveUserDataApiClientFirmEndpointsTest {
                     assertThat(exception.getMessage()).doesNotContain("internal validation detail");
                 });
     }
+
+    @Test
+    void deactivateUser_postsRequestToCommandEndpoint() {
+        UUID userEntraObjectId = UUID.randomUUID();
+        uk.gov.justice.laa.datauserapi.contracts.request.DeactivateUserRequest request =
+                new uk.gov.justice.laa.datauserapi.contracts.request.DeactivateUserRequest(userEntraObjectId, "Absence");
+        server.expect(requestTo(BASE + "/api/v1/commands/users/deactivate"))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(header("Authorization", startsWith("Bearer ")))
+                .andExpect(header("X-Correlation-ID", "cid"))
+                .andExpect(content().json("{\"userEntraObjectId\":\"" + userEntraObjectId
+                        + "\",\"deactivateReason\":\"Absence\"}"))
+                .andRespond(withSuccess("{\"success\":true,\"message\":\"deactivated\"}", MediaType.APPLICATION_JSON));
+
+        CommandResult result = client.deactivateUser("user", "oid", "cid", request);
+
+        assertThat(result.success()).isTrue();
+        verify(oboTokenService).acquireOboToken("user", "oid");
+        server.verify();
+    }
+
+    @Test
+    void reactivateUser_postsRequestToCommandEndpoint() {
+        UUID userEntraObjectId = UUID.randomUUID();
+        uk.gov.justice.laa.datauserapi.contracts.request.ReactivateUserRequest request =
+                new uk.gov.justice.laa.datauserapi.contracts.request.ReactivateUserRequest(userEntraObjectId, "Back from leave");
+        server.expect(requestTo(BASE + "/api/v1/commands/users/reactivate"))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(header("Authorization", startsWith("Bearer ")))
+                .andExpect(header("X-Correlation-ID", "cid"))
+                .andExpect(content().json("{\"userEntraObjectId\":\"" + userEntraObjectId
+                        + "\",\"comments\":\"Back from leave\"}"))
+                .andRespond(withSuccess("{\"success\":true,\"message\":\"reactivated\"}", MediaType.APPLICATION_JSON));
+
+        CommandResult result = client.reactivateUser("user", "oid", "cid", request);
+
+        assertThat(result.success()).isTrue();
+        verify(oboTokenService).acquireOboToken("user", "oid");
+        server.verify();
+    }
 }
