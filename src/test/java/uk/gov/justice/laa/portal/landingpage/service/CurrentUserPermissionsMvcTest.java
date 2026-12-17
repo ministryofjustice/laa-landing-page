@@ -202,7 +202,7 @@ class CurrentUserPermissionsMvcTest {
         when(client.currentUserPermissions(eq("login-token"), eq("user-oid"), anyString())).thenThrow(new UserDataApiClientException("unauthorized", 401));
 
         assertHomeDenied(session);
-        mvc.perform(get("/admin/users").session(session)).andExpect(redirectedUrl("/oauth2/authorization/azure"));
+        mvc.perform(get("/admin/users").session(session)).andExpect(redirectedUrl("/reauthenticate/azure"));
         session.changeSessionId();
         loginAgain();
         mvc.perform(get("/admin/users").session(session)).andExpect(status().isForbidden())
@@ -300,7 +300,7 @@ class CurrentUserPermissionsMvcTest {
     @Test
     void missingTokenOnHomeDoesNotConsumeManagePageReauthenticationAttempt() throws Exception {
         assertHomeDenied(session);
-        mvc.perform(get("/admin/users").session(session)).andExpect(redirectedUrl("/oauth2/authorization/azure"));
+        mvc.perform(get("/admin/users").session(session)).andExpect(redirectedUrl("/reauthenticate/azure"));
         verifyNoInteractions(client);
     }
 

@@ -62,7 +62,7 @@ class CacheControllerTest extends BaseIntegrationTest {
         // Act & Assert
         mockMvc.perform(get("/admin/firms/clear-cache"))
                 .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrl("/oauth2/authorization/azure"));
+                .andExpect(redirectedUrl("/reauthenticate/azure"));
 
         // Verify
         verify(cacheManager, never()).getCache(anyString());

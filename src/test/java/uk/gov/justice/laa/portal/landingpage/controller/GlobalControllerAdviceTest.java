@@ -153,7 +153,7 @@ class GlobalControllerAdviceTest {
 
         // Then
         assertThat(redirectView).isNotNull();
-        assertThat(redirectView.getUrl()).isEqualTo("/oauth2/authorization/azure");
+        assertThat(redirectView.getUrl()).isEqualTo("/reauthenticate/azure");
     }
 
     @Test

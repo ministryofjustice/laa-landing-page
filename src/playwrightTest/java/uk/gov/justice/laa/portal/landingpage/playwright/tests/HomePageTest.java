@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 import uk.gov.justice.laa.portal.landingpage.playwright.common.BaseFrontEndTest;
 import uk.gov.justice.laa.portal.landingpage.playwright.common.TestUser;
 import uk.gov.justice.laa.portal.landingpage.playwright.pages.HomePage;
@@ -74,6 +75,7 @@ public class HomePageTest extends BaseFrontEndTest {
         assertTrue(page.url().contains("logout-success"));
         assertTrue(page.locator(".govuk-panel__title").textContent().contains("You're now signed out of your account"));
         page.goBack();
-        assertTrue(page.url().contains("login.microsoftonline.com/"));
+        assertTrue(page.url().contains("/reauthenticate/azure"));
+        assertThat(page.locator("a[href='/oauth2/authorization/azure']")).isVisible();
     }
 }

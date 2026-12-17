@@ -710,7 +710,7 @@ public class RoleBaseAccessEditUserRoleTest extends RoleBasedAccessIntegrationTe
                         .session(session)
                         .param("apps", authzApp.getId()))
                 .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrlPattern("**/oauth2/authorization/azure"));
+                .andExpect(redirectedUrlPattern("**/reauthenticate/azure"));
     }
 
     private void assignAuthzRoleToUser(EntraUser loggedInUser, EntraUser editedUser, String authzRoleName, boolean expectedSuccess) throws Exception {

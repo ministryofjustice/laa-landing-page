@@ -167,7 +167,8 @@ public class SecurityConfig {
                 .requestMatchers("/admin/multi-firm/user/**")
                 .hasAnyAuthority(Permission.DELEGATE_FIRM_ACCESS_PERMISSIONS)
                 .requestMatchers("/", "/login", "/logout-success", "/cookies", "/accessibility", "/start",
-                        "/help", "/css/**", "/js/**", "/assets/**", "/actuator/health", "/playwright/login", "/error")
+                        "/help", "/reauthenticate/**", "/css/**", "/js/**", "/assets/**",
+                        "/actuator/health", "/playwright/login", "/error")
                 .permitAll()
                 .requestMatchers("/actuator/**")
                 .access((auth, context) -> {
@@ -188,7 +189,7 @@ public class SecurityConfig {
                 .authorizationEndpoint(authorization -> authorization
                         .authorizationRequestResolver(authorizationRequestResolver(clientRegistrationRepository))
                 )
-                .loginPage("/oauth2/authorization/azure")
+                .loginPage("/reauthenticate/azure")
                 .successHandler(customAuthenticationSuccessHandler)
                 .permitAll()
         ).logout(logout -> logout
@@ -219,6 +220,7 @@ public class SecurityConfig {
                                 + " img-src 'self' data: https://www.googletagmanager.com;"
                                 + " connect-src 'self' https://*.google-analytics.com;"
                                 + " font-src 'self';"
+                                + " form-action 'self';"
                                 + " object-src 'none';"
                                 + " frame-src 'none';"
                                 + " frame-ancestors 'none';"))

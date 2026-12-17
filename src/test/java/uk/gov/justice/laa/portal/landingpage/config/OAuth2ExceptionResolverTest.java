@@ -6,6 +6,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.oauth2.client.ClientAuthorizationRequiredException;
+import org.springframework.web.bind.annotation.ResponseBody;
+import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.ModelAndView;
 
 @SuppressWarnings("checkstyle:AbbreviationAsWordInName")
@@ -34,7 +36,7 @@ class OAuth2ExceptionResolverTest {
         
         // Then
         assertThat(mav).isNotNull();
-        assertThat(mav.getViewName()).isEqualTo("redirect:/oauth2/authorization/azure");
+        assertThat(mav.getViewName()).isEqualTo("redirect:/reauthenticate/azure");
     }
 
     @Test
@@ -60,6 +62,21 @@ class OAuth2ExceptionResolverTest {
         
         // Then
         assertThat(mav).isNotNull();
-        assertThat(mav.getViewName()).isEqualTo("redirect:/oauth2/authorization/github");
+        assertThat(mav.getViewName()).isEqualTo("redirect:/reauthenticate/github");
+    }
+
+    @Test
+    void responseBodyHandlersCanReturnTheirOwnAuthenticationResponse() throws Exception {
+        HandlerMethod handler = new HandlerMethod(new JsonHandler(), JsonHandler.class.getMethod("search"));
+
+        assertThat(resolver.resolveException(request, response, handler,
+                new ClientAuthorizationRequiredException("azure"))).isNull();
+    }
+
+    static class JsonHandler {
+        @ResponseBody
+        public String search() {
+            return "";
+        }
     }
 }

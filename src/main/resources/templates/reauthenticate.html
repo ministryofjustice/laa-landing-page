@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="en" th:replace="~{layout :: layout(
+      title=~{::title},
+      mainContent=~{::#main-content},
+      pageCategory=${'login'})}" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <title>Sign in</title>
+</head>
+<body>
+<main id="main-content">
+    <h1 class="govuk-heading-l">Sign in to continue</h1>
+    <p class="govuk-body">You need to sign in to continue.</p>
+    <p class="govuk-body">Your last action may not have been completed. Check your changes after signing in.</p>
+    <a class="govuk-button" th:href="@{/oauth2/authorization/{id}(id=${registrationId})}">Sign in</a>
+</main>
+</body>
+</html>
