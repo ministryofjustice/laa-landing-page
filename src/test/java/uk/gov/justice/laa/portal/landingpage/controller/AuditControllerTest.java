@@ -1814,7 +1814,7 @@ class AuditControllerTest {
         assertThat(viewName).isEqualTo("user-audit/users");
         FirmSearchForm firmSearch = (FirmSearchForm) model.getAttribute("firmSearch");
         assertThat(firmSearch).isNotNull();
-        assertThat(firmSearch.getSelectedFirmId()).isEqualTo(autoFirmId);
+        assertThat(firmSearch.getSelectedFirmId()).isEqualTo(autoFirmId.toString());
     }
 
     @Test

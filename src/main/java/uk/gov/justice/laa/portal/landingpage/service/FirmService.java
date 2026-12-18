@@ -246,6 +246,15 @@ public class FirmService {
         return firmRepository.findById(id).map(Firm::getCode).orElse("");
     }
 
+    /**
+     * Resolves a firm code (as returned by the data-API-backed firm search type-ahead) to the
+     * matching local firm's internal UUID, for callers that still query the local database by
+     * UUID (e.g. the legacy User List search, Create User, Multi-firm admin firm selection).
+     */
+    public Optional<UUID> getFirmIdByCode(String code) {
+        return Optional.ofNullable(firmRepository.findByCode(code)).map(Firm::getId);
+    }
+
     public String getFirmNameById(UUID id) {
         return firmRepository.findById(id).map(Firm::getName).orElse("");
     }

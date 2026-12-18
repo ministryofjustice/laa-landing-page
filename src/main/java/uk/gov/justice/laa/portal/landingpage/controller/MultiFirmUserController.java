@@ -123,7 +123,7 @@ public class MultiFirmUserController {
             // confirmation screen.
             FirmDto firm = (FirmDto) session.getAttribute("firm");
             firmSearchForm = FirmSearchForm.builder()
-                    .selectedFirmId(firm.getId())
+                    .selectedFirmId(firm.getId().toString())
                     .firmSearch(firm.getName())
                     .build();
         }
@@ -168,18 +168,34 @@ public class MultiFirmUserController {
                 return "multi-firm-user/select-admin-firm";
             }
             firmSearchForm.setFirmSearch(selectedFirm.getName());
-            firmSearchForm.setSelectedFirmId(selectedFirm.getId());
+            firmSearchForm.setSelectedFirmId(selectedFirm.getId().toString());
             session.setAttribute("firm", selectedFirm);
         }
 
+        // The shared type-ahead may return either a local UUID (DB-backed search) or a firm code
+        // (data-API-backed search, firm-search-data-api flag on); resolve to the local firm's UUID
+        // so downstream session reads of delegateTargetFirmId keep working unchanged.
+        String rawSelectedFirmId = firmSearchForm.getSelectedFirmId();
+        UUID selectedFirmId;
+        try {
+            selectedFirmId = UUID.fromString(rawSelectedFirmId);
+        } catch (IllegalArgumentException e) {
+            Optional<UUID> resolvedFirmId = firmService.getFirmIdByCode(rawSelectedFirmId);
+            if (resolvedFirmId.isEmpty()) {
+                result.rejectValue("firmSearch", "error.firm", "Invalid firm selection. Please try again.");
+                return "multi-firm-user/select-admin-firm";
+            }
+            selectedFirmId = resolvedFirmId.get();
+        }
+
         //check if the user has the Firm Already Assigned
-        if (userService.hasUserFirmAlreadyAssigned(multiFirmUserForm.getEmail(), firmSearchForm.getSelectedFirmId())) {
+        if (userService.hasUserFirmAlreadyAssigned(multiFirmUserForm.getEmail(), selectedFirmId)) {
             result.rejectValue("firmSearch", "error.firm",
                     "User profile already exists for this firm.");
             return "multi-firm-user/select-admin-firm";
         }
         session.setAttribute("firmSearchForm", firmSearchForm);
-        session.setAttribute("delegateTargetFirmId", firmSearchForm.getSelectedFirmId().toString());
+        session.setAttribute("delegateTargetFirmId", selectedFirmId.toString());
         return "redirect:/admin/multi-firm/user/add/profile/select/apps";
 
     }

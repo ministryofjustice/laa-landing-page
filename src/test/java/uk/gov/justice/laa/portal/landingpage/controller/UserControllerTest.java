@@ -151,6 +151,7 @@ import uk.gov.justice.laa.portal.landingpage.service.CreateUserApiService;
 import uk.gov.justice.laa.portal.landingpage.service.EmailValidationService;
 import uk.gov.justice.laa.portal.landingpage.service.EventService;
 import uk.gov.justice.laa.portal.landingpage.service.FirmService;
+import uk.gov.justice.laa.portal.landingpage.service.firmsearch.FirmSearchProviderResolver;
 import uk.gov.justice.laa.portal.landingpage.service.LoginService;
 import uk.gov.justice.laa.portal.landingpage.service.NotificationService;
 import uk.gov.justice.laa.portal.landingpage.service.OfficeService;
@@ -184,6 +185,8 @@ class UserControllerTest {
     private EventService eventService;
     @Mock
     private FirmService firmService;
+    @Mock
+    private FirmSearchProviderResolver firmSearchProviderResolver;
     @Mock
     private AccessControlService accessControlService;
     @Mock
@@ -229,6 +232,7 @@ class UserControllerTest {
     @BeforeEach
     void setUp() {
         userController = new UserController(loginService, userService, officeService, eventService, firmService,
+                firmSearchProviderResolver,
                 new MapperConfig().modelMapper(), accessControlService, roleAssignmentService, emailValidationService,
                 appRoleService, appService, userAccountStatusService, notificationService,
                 userReactivationRequestService, uiLabelsProperties,
@@ -1009,7 +1013,7 @@ class UserControllerTest {
         nonDefaultUserListFilters.put("size", 5);
         nonDefaultUserListFilters.put("page", 3);
         nonDefaultUserListFilters.put("firmSearchForm",
-                FirmSearchForm.builder().firmSearch("test").selectedFirmId(UUID.randomUUID()).build());
+                FirmSearchForm.builder().firmSearch("test").selectedFirmId(UUID.randomUUID().toString()).build());
 
         AppRoleDto appRoleDto = AppRoleDto.builder().app(AppDto.builder().enabled(true).build()).build();
         UserProfileDto mockUser = UserProfileDto.builder()
@@ -3388,6 +3392,56 @@ class UserControllerTest {
         assertThat(storedFilters.get("usertype")).isEqualTo("internal");
         assertThat(storedFilters.get("showFirmAdmins")).isEqualTo(false);
         assertThat(storedFilters.get("showMultiFirmUsers")).isEqualTo(false);
+    }
+
+    @Test
+    void displayAllUsers_withFirmCodeSelectedFirmId_shouldResolveToLocalFirmUuidForLegacySearch() {
+        PaginatedUsers paginatedUsers = new PaginatedUsers();
+        paginatedUsers.setUsers(new ArrayList<>());
+
+        UUID localFirmId = UUID.randomUUID();
+        FirmSearchForm firmCodeSearchForm = FirmSearchForm.builder()
+                .firmSearch("Test Firm")
+                .selectedFirmId("12345")
+                .build();
+
+        EntraUser entraUser = EntraUser.builder().id(UUID.randomUUID()).build();
+        when(loginService.getCurrentEntraUser(any())).thenReturn(entraUser);
+        when(userService.isInternal(any(UUID.class))).thenReturn(true);
+        when(accessControlService.authenticatedUserHasPermission(Permission.VIEW_INTERNAL_USER)).thenReturn(true);
+        when(accessControlService.authenticatedUserHasPermission(Permission.VIEW_EXTERNAL_USER)).thenReturn(false);
+        when(firmService.getFirmIdByCode("12345")).thenReturn(Optional.of(localFirmId));
+        when(session.getAttribute("successMessage")).thenReturn(null);
+        when(session.getAttribute("firmSearchForm")).thenReturn(null);
+        when(userService.getPageOfUsersBySearch(any(UserSearchCriteria.class), anyInt(), anyInt(), any(), any()))
+                .thenReturn(paginatedUsers);
+
+        String view = userController.displayAllUsers(10, 1, null, null, "internal", "",
+                false, false, false, firmCodeSearchForm, model, session, authentication);
+
+        assertThat(view).isEqualTo("users");
+        ArgumentCaptor<UserSearchCriteria> criteriaCaptor = ArgumentCaptor.forClass(UserSearchCriteria.class);
+        verify(userService).getPageOfUsersBySearch(criteriaCaptor.capture(), anyInt(), anyInt(), any(), any());
+        assertThat(criteriaCaptor.getValue().getFirmSearch().getSelectedFirmId()).isEqualTo(localFirmId.toString());
+        // The form shown back to the user must keep the original firm code, not the resolved UUID.
+        assertThat(firmCodeSearchForm.getSelectedFirmId()).isEqualTo("12345");
+    }
+
+    @Test
+    void displayAllUsers_withUnknownFirmCodeSelectedFirmId_shouldThrowForLegacySearch() {
+        FirmSearchForm firmCodeSearchForm = FirmSearchForm.builder()
+                .firmSearch("Test Firm")
+                .selectedFirmId("99999")
+                .build();
+
+        EntraUser entraUser = EntraUser.builder().id(UUID.randomUUID()).build();
+        when(loginService.getCurrentEntraUser(any())).thenReturn(entraUser);
+        when(userService.isInternal(any(UUID.class))).thenReturn(true);
+        when(firmService.getFirmIdByCode("99999")).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> userController.displayAllUsers(10, 1, null, null, "internal", "",
+                false, false, false, firmCodeSearchForm, model, session, authentication))
+                .isInstanceOf(UserDataApiClientException.class);
     }
 
     @Test
@@ -7355,7 +7409,7 @@ class UserControllerTest {
         // Given
         FirmSearchForm existingForm = FirmSearchForm.builder().build();
         existingForm.setFirmSearch("Existing Firm");
-        existingForm.setSelectedFirmId(UUID.randomUUID());
+        existingForm.setSelectedFirmId(UUID.randomUUID().toString());
 
         FirmSearchForm newForm = FirmSearchForm.builder().build();
         MockHttpSession testSession = new MockHttpSession();
@@ -7391,7 +7445,7 @@ class UserControllerTest {
         assertThat(view).isEqualTo("add-user-firm");
         FirmSearchForm returnedForm = (FirmSearchForm) testModel.getAttribute("firmSearchForm");
         assertThat(returnedForm).isNotNull();
-        assertThat(returnedForm.getSelectedFirmId()).isEqualTo(existingFirm.getId());
+        assertThat(returnedForm.getSelectedFirmId()).isEqualTo(existingFirm.getId().toString());
         assertThat(returnedForm.getFirmSearch()).isEqualTo(existingFirm.getName());
         assertThat(testSession.getAttribute("firmSearchForm")).isNull(); // Should be removed after use
     }
@@ -7410,7 +7464,7 @@ class UserControllerTest {
     void testPostUserFirm_WithValidSelectedFirmId_ShouldRedirectToCheckAnswers() {
         // Given
         FirmSearchForm firmSearchForm = FirmSearchForm.builder().build();
-        firmSearchForm.setSelectedFirmId(UUID.randomUUID());
+        firmSearchForm.setSelectedFirmId(UUID.randomUUID().toString());
         firmSearchForm.setFirmSearch("Test Firm");
 
         BindingResult bindingResult = Mockito.mock(BindingResult.class);
@@ -7420,12 +7474,12 @@ class UserControllerTest {
         Model testModel = new ExtendedModelMap();
 
         FirmDto mockFirm = FirmDto.builder()
-                .id(firmSearchForm.getSelectedFirmId())
+                .id(UUID.fromString(firmSearchForm.getSelectedFirmId()))
                 .name("Test Firm")
                 .code("TF001")
                 .build();
 
-        when(firmService.getFirm(firmSearchForm.getSelectedFirmId())).thenReturn(mockFirm);
+        when(firmService.getFirm(UUID.fromString(firmSearchForm.getSelectedFirmId()))).thenReturn(mockFirm);
 
         // When
         String view = userController.postUserFirm(firmSearchForm, bindingResult, testSession, testModel);
@@ -7435,7 +7489,7 @@ class UserControllerTest {
         assertThat(testSession.getAttribute("firm")).isEqualTo(mockFirm);
         assertThat(((FirmSearchForm) testSession.getAttribute("firmSearchForm")).getFirmSearch())
                 .isEqualTo("Test Firm");
-        verify(firmService).getFirm(firmSearchForm.getSelectedFirmId());
+        verify(firmService).getFirm(UUID.fromString(firmSearchForm.getSelectedFirmId()));
     }
 
     @Test
@@ -7488,7 +7542,7 @@ class UserControllerTest {
         assertThat(testSession.getAttribute("firm")).isEqualTo(mockFirms.getFirst());
         assertThat(((FirmSearchForm) testSession.getAttribute("firmSearchForm")).getFirmSearch())
                 .isEqualTo("Test Firm");
-        assertThat(((FirmSearchForm) testSession.getAttribute("firmSearchForm")).getSelectedFirmId()).isEqualTo(firmId);
+        assertThat(((FirmSearchForm) testSession.getAttribute("firmSearchForm")).getSelectedFirmId()).isEqualTo(firmId.toString());
         verify(firmService).getAllFirmsFromCache();
     }
 
@@ -7529,7 +7583,7 @@ class UserControllerTest {
         // Given
         FirmSearchForm old = FirmSearchForm.builder().build();
         old.setFirmSearch("old");
-        old.setSelectedFirmId(UUID.fromString("014a4a45-10b9-4940-9212-7cbd0937f6d1"));
+        old.setSelectedFirmId(UUID.fromString("014a4a45-10b9-4940-9212-7cbd0937f6d1").toString());
         FirmDto savedFirm = new FirmDto();
         savedFirm.setName("Old Firm");
         savedFirm.setId(UUID.fromString("014a4a45-10b9-4940-9212-7cbd0937f6d1"));
@@ -7561,7 +7615,7 @@ class UserControllerTest {
         assertThat(testSession.getAttribute("firm")).isEqualTo(mockFirms.getFirst());
         assertThat(((FirmSearchForm) testSession.getAttribute("firmSearchForm")).getFirmSearch())
                 .isEqualTo("Test Firm");
-        assertThat(((FirmSearchForm) testSession.getAttribute("firmSearchForm")).getSelectedFirmId()).isEqualTo(firmId);
+        assertThat(((FirmSearchForm) testSession.getAttribute("firmSearchForm")).getSelectedFirmId()).isEqualTo(firmId.toString());
         verify(firmService).getAllFirmsFromCache();
     }
 
@@ -7876,7 +7930,7 @@ class UserControllerTest {
                                     .build()))
                     .build();
 
-            firmSearchForm = FirmSearchForm.builder().selectedFirmId(testFirmId).build();
+            firmSearchForm = FirmSearchForm.builder().selectedFirmId(testFirmId.toString()).build();
 
             when(loginService.getCurrentEntraUser(authentication)).thenReturn(internalUser);
             when(accessControlService.authenticatedUserHasPermission(Permission.VIEW_INTERNAL_USER)).thenReturn(true);
@@ -7909,7 +7963,7 @@ class UserControllerTest {
             when(userService.isInternal(externalUser.getId())).thenReturn(false);
 
             // Set the firm ID to the user's own firm
-            firmSearchForm.setSelectedFirmId(userFirmId);
+            firmSearchForm.setSelectedFirmId(userFirmId.toString());
 
             when(userService.getPageOfUsersBySearch(
                     any(UserSearchCriteria.class), anyInt(), anyInt(), any(), any())).thenReturn(paginatedUsers);
@@ -7936,7 +7990,7 @@ class UserControllerTest {
             when(firmService.getUserFirm(externalUser)).thenReturn(Optional.of(userFirm));
 
             // When / Then
-            FirmSearchForm searchForm = FirmSearchForm.builder().selectedFirmId(UUID.randomUUID()).build();
+            FirmSearchForm searchForm = FirmSearchForm.builder().selectedFirmId(UUID.randomUUID().toString()).build();
             assertThrows(RuntimeException.class, () -> userController.displayAllUsers(
                     10, 1, null, null, null, "", false,
                     false, false, searchForm, model, session, authentication));

@@ -11,18 +11,21 @@ public class DataApiFeatureFlagService {
     private final boolean firmDirectoryApiEnabled;
     private final boolean createUserApiEnabled;
     private final boolean userDeleteApiEnabled;
+    private final boolean firmSearchApiEnabled;
 
     public DataApiFeatureFlagService(
             @Value("${app.enable.user.data.api.call:false}") boolean apiCallEnabled,
             @Value("${app.enable.user.data.api.request.token:false}") boolean requestTokenEnabled,
             @Value("${feature.flag.firm.directory.data.api:false}") boolean firmDirectoryApiEnabled,
             @Value("${feature.flag.create.user.data.api:false}") boolean createUserApiEnabled,
-            @Value("${feature.flag.user.delete.data.api:false}") boolean userDeleteApiEnabled) {
+            @Value("${feature.flag.user.delete.data.api:false}") boolean userDeleteApiEnabled,
+            @Value("${feature.flag.firm.search.data.api:false}") boolean firmSearchApiEnabled) {
         this.apiCallEnabled = apiCallEnabled;
         this.requestTokenEnabled = requestTokenEnabled;
         this.firmDirectoryApiEnabled = firmDirectoryApiEnabled;
         this.createUserApiEnabled = createUserApiEnabled;
         this.userDeleteApiEnabled = userDeleteApiEnabled;
+        this.firmSearchApiEnabled = firmSearchApiEnabled;
     }
 
     public boolean isUserDataApiCallEnabled() {
@@ -54,5 +57,13 @@ public class DataApiFeatureFlagService {
      */
     public boolean isUserDeleteDataApiEnabled() {
         return userDeleteApiEnabled;
+    }
+
+    /**
+     * When true, the shared firm type-ahead search and the Reassign Firm firm lookup use
+     * laa-data-user-api; when false they use the existing direct data access.
+     */
+    public boolean isFirmSearchDataApiEnabled() {
+        return firmSearchApiEnabled;
     }
 }

@@ -2,7 +2,6 @@ package uk.gov.justice.laa.portal.landingpage.forms;
 
 import java.io.Serial;
 import java.io.Serializable;
-import java.util.UUID;
 
 import jakarta.validation.constraints.AssertTrue;
 import lombok.AllArgsConstructor;
@@ -21,11 +20,15 @@ public class FirmSearchForm implements Serializable {
 
     private String firmSearch;
 
-    private UUID selectedFirmId;
+    /**
+     * Identifier of the selected firm: an internal UUID (as a string) when backed by the local
+     * database, or the firm code when backed by laa-data-user-api.
+     */
+    private String selectedFirmId;
 
     private boolean skipFirmSelection;
 
-    public FirmSearchForm(String firmSearch, UUID selectedFirmId) {
+    public FirmSearchForm(String firmSearch, String selectedFirmId) {
         this.firmSearch = firmSearch;
         this.selectedFirmId = selectedFirmId;
     }

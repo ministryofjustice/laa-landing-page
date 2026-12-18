@@ -126,6 +126,7 @@ import uk.gov.justice.laa.portal.landingpage.service.UserDeletionApiService;
 import uk.gov.justice.laa.portal.landingpage.service.UserProfileQueryService;
 import uk.gov.justice.laa.portal.landingpage.service.UserReactivationRequestService;
 import uk.gov.justice.laa.portal.landingpage.service.UserService;
+import uk.gov.justice.laa.portal.landingpage.service.firmsearch.FirmSearchProviderResolver;
 import uk.gov.justice.laa.portal.landingpage.techservices.SendUserVerificationEmailResponse;
 import uk.gov.justice.laa.portal.landingpage.techservices.TechServicesApiResponse;
 import uk.gov.justice.laa.portal.landingpage.utils.CcmsRoleGroupsUtil;
@@ -160,6 +161,8 @@ public class UserController {
     private final OfficeService officeService;
     private final EventService eventService;
     private final FirmService firmService;
+
+    private final FirmSearchProviderResolver firmSearchProviderResolver;
     private final ModelMapper mapper;
     private final AccessControlService accessControlService;
     private final RoleAssignmentService roleAssignmentService;
@@ -294,7 +297,11 @@ public class UserController {
         };
         String firmId = null;
         if (firmSearch.getSelectedFirmId() != null) {
-            firmId = firmService.getFirmCodeById(firmSearch.getSelectedFirmId());
+            // When the flag is on, the selected id from the shared type-ahead is already the firm
+            // code; otherwise it's an internal UUID that still needs resolving to a code.
+            firmId = dataApiFeatureFlagService.isFirmSearchDataApiEnabled()
+                    ? firmSearch.getSelectedFirmId()
+                    : firmService.getFirmCodeById(UUID.fromString(firmSearch.getSelectedFirmId()));
             if (firmId == null || firmId.isBlank()) {
                 throw new UserDataApiClientException("Unknown selected firm", 400);
             }
@@ -310,6 +317,10 @@ public class UserController {
                                            String direction, String search, FirmSearchForm firmSearchForm,
                                            boolean showFirmAdmins, boolean showMultiFirmUsers) {
         PaginatedUsers paginatedUsers;
+        // The legacy local-DB search filters by the firm's internal UUID. When the firm-search
+        // data-API flag is on, the shared type-ahead returns the firm's code instead, so translate
+        // it back to the local UUID here without mutating the form that is redisplayed to the user.
+        firmSearchForm = resolveLocalFirmSearchForm(firmSearchForm);
         boolean canSeeAllUsers = accessControlService.authenticatedUserHasPermission(Permission.VIEW_INTERNAL_USER)
                 && accessControlService.authenticatedUserHasPermission(Permission.VIEW_EXTERNAL_USER);
         if (canSeeAllUsers) {
@@ -329,13 +340,13 @@ public class UserController {
             Optional<FirmDto> optionalFirm = firmService.getUserFirm(entraUser);
             if (optionalFirm.isPresent()) {
                 // Check if user is trying to access a specific firm via firmSearchForm
-                UUID selectedFirmId = firmSearchForm != null ? firmSearchForm.getSelectedFirmId() : null;
-                if (selectedFirmId != null && !optionalFirm.get().getId().equals(selectedFirmId)) {
+                String selectedFirmId = firmSearchForm != null ? firmSearchForm.getSelectedFirmId() : null;
+                if (selectedFirmId != null && !optionalFirm.get().getId().toString().equals(selectedFirmId)) {
                     throw new RuntimeException("Firm access denied");
                 }
                 FirmSearchForm searchForm = Optional.ofNullable(firmSearchForm)
                         .orElse(FirmSearchForm.builder().build());
-                searchForm.setSelectedFirmId(optionalFirm.get().getId());
+                searchForm.setSelectedFirmId(optionalFirm.get().getId().toString());
                 UserSearchCriteria searchCriteria = new UserSearchCriteria(search, searchForm, UserType.EXTERNAL,
                         showFirmAdmins, showMultiFirmUsers);
                 paginatedUsers = userService.getPageOfUsersBySearch(searchCriteria, page, size, sort, direction);
@@ -346,6 +357,31 @@ public class UserController {
         }
 
         return paginatedUsers;
+    }
+
+    /**
+     * Translates a firm code selected via the data-API-backed type-ahead into the matching local
+     * firm's UUID, so the legacy local-DB search query (which filters by UUID) keeps working
+     * unchanged. If the selected id is already a UUID (flag off, or a pre-existing selection),
+     * it's returned as-is.
+     */
+    private FirmSearchForm resolveLocalFirmSearchForm(FirmSearchForm firmSearchForm) {
+        String selectedFirmId = firmSearchForm == null ? null : firmSearchForm.getSelectedFirmId();
+        if (selectedFirmId == null || selectedFirmId.isBlank()) {
+            return firmSearchForm;
+        }
+        try {
+            UUID.fromString(selectedFirmId);
+            return firmSearchForm;
+        } catch (IllegalArgumentException e) {
+            UUID localFirmId = firmService.getFirmIdByCode(selectedFirmId)
+                    .orElseThrow(() -> new UserDataApiClientException("Unknown selected firm", 400));
+            return FirmSearchForm.builder()
+                    .firmSearch(firmSearchForm.getFirmSearch())
+                    .selectedFirmId(localFirmId.toString())
+                    .skipFirmSelection(firmSearchForm.isSkipFirmSelection())
+                    .build();
+        }
     }
 
     /**
@@ -1295,7 +1331,7 @@ public class UserController {
             FirmDto firm = getObjectFromHttpSession(session, "firm", FirmDto.class)
                     .orElseThrow(CreateUserDetailsIncompleteException::new);
             firmSearchForm = FirmSearchForm.builder()
-                    .selectedFirmId(firm.getId())
+                    .selectedFirmId(firm.getId().toString())
                     .firmSearch(firm.getName())
                     .build();
         }
@@ -1327,7 +1363,19 @@ public class UserController {
 
         if (firmSearchForm.getSelectedFirmId() != null) {
             try {
-                FirmDto selectedFirm = firmService.getFirm(firmSearchForm.getSelectedFirmId());
+                // The shared type-ahead may return either a local UUID (DB-backed search) or a
+                // firm code (data-API-backed search, firm-search-data-api flag on); resolve to
+                // the local firm's UUID before looking it up in the local database.
+                String selectedFirmId = firmSearchForm.getSelectedFirmId();
+                UUID localFirmId;
+                try {
+                    localFirmId = UUID.fromString(selectedFirmId);
+                } catch (IllegalArgumentException e) {
+                    localFirmId = firmService.getFirmIdByCode(selectedFirmId)
+                            .orElseThrow(() -> new IllegalArgumentException(
+                                    "Unknown selected firm: " + selectedFirmId));
+                }
+                FirmDto selectedFirm = firmService.getFirm(localFirmId);
                 selectedFirm.setSkipFirmSelection(firmSearchForm.isSkipFirmSelection());
                 session.setAttribute("firm", selectedFirm);
             } catch (Exception e) {
@@ -1353,7 +1401,7 @@ public class UserController {
                 return "add-user-firm";
             }
             firmSearchForm.setFirmSearch(selectedFirm.getName());
-            firmSearchForm.setSelectedFirmId(selectedFirm.getId());
+            firmSearchForm.setSelectedFirmId(selectedFirm.getId().toString());
             session.setAttribute("firm", selectedFirm);
         }
 
@@ -3700,7 +3748,7 @@ public class UserController {
 
             FirmReassignmentForm form = new FirmReassignmentForm();
             if (selectedFirmId != null && selectedFirmName != null) {
-                form.setSelectedFirmId(UUID.fromString(selectedFirmId));
+                form.setSelectedFirmId(selectedFirmId);
                 form.setFirmSearch(selectedFirmName);
             }
 
@@ -3759,12 +3807,18 @@ public class UserController {
                 return "reassign-firm/select-firm";
             }
 
-            FirmDto selectedFirm = firmService.getFirm(form.getSelectedFirmId());
-
-            if (selectedFirm == null) {
-                model.addAttribute("errorMessage", "Selected firm not found");
-                model.addAttribute("user", user);
-                return "reassign-firm/select-firm";
+            FirmDto selectedFirm;
+            try {
+                selectedFirm = firmSearchProviderResolver.resolve().getFirm(form.getSelectedFirmId());
+            } catch (UserDataApiClientException e) {
+                if (e.getStatusCode() == 404) {
+                    log.warn("Selected firm not found via data API: {}", form.getSelectedFirmId());
+                    model.addAttribute("errorMessage", "Selected firm not found");
+                    model.addAttribute("user", user);
+                    return "reassign-firm/select-firm";
+                }
+                // 403/502/503/504: handled by the class-level UserDataApiClientException handler
+                throw e;
             }
 
             redirectAttributes.addAttribute("selectedFirmId", form.getSelectedFirmId());
@@ -3772,6 +3826,8 @@ public class UserController {
 
             return "redirect:/admin/users/reassign-firm/" + UUID.fromString(id) + "/reason";
 
+        } catch (UserDataApiClientException e) {
+            throw e;
         } catch (Exception e) {
             log.error("Error processing firm selection for user {}: {}", id, e.getMessage(), e);
             model.addAttribute("errorMessage", "An error occurred while processing your selection");
@@ -3981,9 +4037,20 @@ public class UserController {
             CurrentUserDto currentUser = loginService.getCurrentUser(authentication);
             EntraUser currentEntraUser = loginService.getCurrentEntraUser(authentication);
 
+            // The selected firm id may be a local UUID (DB-backed search) or a firm code
+            // (data-API-backed search, firm-search-data-api flag on); reassignment is a local
+            // DB write, so resolve to the local firm's UUID before persisting it.
+            UUID localFirmId;
+            try {
+                localFirmId = UUID.fromString(selectedFirmId);
+            } catch (IllegalArgumentException e) {
+                localFirmId = firmService.getFirmIdByCode(selectedFirmId)
+                        .orElseThrow(() -> new IllegalArgumentException("Unknown selected firm: " + selectedFirmId));
+            }
+
             userService.reassignUserFirm(
                     id,
-                    UUID.fromString(selectedFirmId),
+                    localFirmId,
                     reason.trim(),
                     UUID.fromString(currentEntraUser.getEntraOid()),
                     currentUser.getName());

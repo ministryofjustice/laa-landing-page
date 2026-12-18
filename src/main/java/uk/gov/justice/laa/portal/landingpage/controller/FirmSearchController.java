@@ -17,11 +17,8 @@ import org.springframework.web.server.ResponseStatusException;
 import uk.gov.justice.laa.portal.landingpage.client.UserDataApiClientException;
 import uk.gov.justice.laa.portal.landingpage.config.DataApiFeatureFlagService;
 import uk.gov.justice.laa.portal.landingpage.dto.FirmDto;
-import uk.gov.justice.laa.portal.landingpage.entity.EntraUser;
-import uk.gov.justice.laa.portal.landingpage.service.AccessControlService;
 import uk.gov.justice.laa.portal.landingpage.service.CreateUserApiService;
-import uk.gov.justice.laa.portal.landingpage.service.FirmService;
-import uk.gov.justice.laa.portal.landingpage.service.LoginService;
+import uk.gov.justice.laa.portal.landingpage.service.firmsearch.FirmSearchProviderResolver;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -35,9 +32,7 @@ import java.util.stream.Collectors;
 @RequestMapping("/admin")
 public class FirmSearchController {
 
-    private final LoginService loginService;
-    private final FirmService firmService;
-    private final AccessControlService accessControlService;
+    private final FirmSearchProviderResolver firmSearchProviderResolver;
     private final DataApiFeatureFlagService dataApiFeatureFlagService;
     private final CreateUserApiService createUserApiService;
 
@@ -45,19 +40,15 @@ public class FirmSearchController {
     @ResponseBody
     @PreAuthorize("@accessControlService.authenticatedUserHasAnyGivenPermissions(T(uk.gov.justice.laa.portal.landingpage.entity.Permission).VIEW_EXTERNAL_USER,"
             + "T(uk.gov.justice.laa.portal.landingpage.entity.Permission).VIEW_INTERNAL_USER)")
-    public List<FirmDto> getFirms(Authentication authentication,
+    public List<Map<String, String>> getFirms(Authentication authentication,
                                   @RequestParam(value = "q", defaultValue = "") String query) {
         // If the query is blank/whitespace-only, return an empty result and do not
         // call the service to avoid unnecessary work.
         if (query == null || query.trim().isEmpty()) {
             return new ArrayList<>();
         }
-        EntraUser entraUser = loginService.getCurrentEntraUser(authentication);
-
-        if (accessControlService.authenticatedUserIsInternal()) {
-            return firmService.searchFirms(query);
-        }
-        return firmService.getUserAccessibleFirms(entraUser, query);
+        List<FirmDto> firms = searchFirmsOrEmpty(authentication, query.trim(), 100);
+        return toSuggestions(firms, 100);
     }
 
     @GetMapping("/user/create/firm/search")
@@ -73,18 +64,22 @@ public class FirmSearchController {
         if (query == null || query.trim().isEmpty()) {
             return new ArrayList<>();
         }
-        EntraUser entraUser = loginService.getCurrentEntraUser(authentication);
-
-        List<FirmDto> firms;
         int validatedCount = Math.max(10, Math.min(count, 100));
-
-        if (accessControlService.authenticatedUserIsInternal()) {
-            firms = firmService.searchFirms(query.trim());
-        } else {
-            firms = firmService.getUserAccessibleFirms(entraUser, query.trim());
-        }
-
+        List<FirmDto> firms = searchFirmsOrEmpty(authentication, query.trim(), validatedCount);
         return toSuggestions(firms, validatedCount);
+    }
+
+    /**
+     * The type-ahead endpoints show "no results" (an empty list) rather than an error page when
+     * the data API is unavailable or forbids the request; raw details are logged only.
+     */
+    private List<FirmDto> searchFirmsOrEmpty(Authentication authentication, String query, int limit) {
+        try {
+            return firmSearchProviderResolver.resolve().searchFirms(authentication, query, limit);
+        } catch (UserDataApiClientException e) {
+            log.warn("Firm search data API call failed: status={}", e.getStatusCode());
+            return new ArrayList<>();
+        }
     }
 
     /**
@@ -112,7 +107,8 @@ public class FirmSearchController {
                 .limit(limit) // Limit results to prevent overwhelming the UI
                 .map(firm -> {
                     Map<String, String> firmData = new HashMap<>();
-                    firmData.put("id", firm.getId().toString());
+                    // The data API has no internal UUID, so fall back to the firm code as the identifier.
+                    firmData.put("id", firm.getId() != null ? firm.getId().toString() : firm.getCode());
                     firmData.put("name", firm.getName());
                     firmData.put("code", firm.getCode());
                     return firmData;

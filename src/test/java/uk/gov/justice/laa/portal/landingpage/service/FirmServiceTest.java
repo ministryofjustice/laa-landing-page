@@ -667,6 +667,32 @@ class FirmServiceTest {
         verify(firmRepository, times(1)).getReferenceById(firmId);
     }
 
+    @Test
+    void testGetFirmIdByCode_shouldReturnFirmIdWhenFirmFound() {
+        // Arrange
+        UUID firmId = UUID.randomUUID();
+        Firm firm = Firm.builder().id(firmId).code("12345").build();
+        when(firmRepository.findByCode("12345")).thenReturn(firm);
+
+        // Act
+        Optional<UUID> result = firmService.getFirmIdByCode("12345");
+
+        // Assert
+        assertThat(result).contains(firmId);
+    }
+
+    @Test
+    void testGetFirmIdByCode_shouldReturnEmptyWhenFirmNotFound() {
+        // Arrange
+        when(firmRepository.findByCode("99999")).thenReturn(null);
+
+        // Act
+        Optional<UUID> result = firmService.getFirmIdByCode("99999");
+
+        // Assert
+        assertThat(result).isEmpty();
+    }
+
     @Nested
     class CacheTests {
         private Cache cache;

@@ -156,7 +156,7 @@ class UserProfileRepositoryPaginationTest extends BaseRepositoryTest {
     void findBySearchParams_withFirmFilter_returnsCorrectCount() {
         // Given - Filter by firm 1 (should have 58 users - half of 116)
         FirmSearchForm firmSearch = FirmSearchForm.builder()
-                .selectedFirmId(testFirm1.getId())
+                .selectedFirmId(testFirm1.getId().toString())
                 .build();
         UserSearchCriteria criteria = new UserSearchCriteria("", firmSearch, null, false, false);
         PageRequest pageRequest = PageRequest.of(0, 10, Sort.by(Sort.Direction.ASC, "entraUser.firstName"));
