@@ -23,6 +23,7 @@ import uk.gov.justice.laa.datauserapi.contracts.response.FirmResponse;
 import uk.gov.justice.laa.datauserapi.contracts.response.FirmSearchResponse;
 import uk.gov.justice.laa.datauserapi.contracts.response.UserAccountSummaryPage;
 import uk.gov.justice.laa.datauserapi.contracts.response.UserProfileDetailView;
+import uk.gov.justice.laa.datauserapi.contracts.response.UserView;
 import uk.gov.justice.laa.portal.landingpage.dto.CurrentUserPermissions;
 import uk.gov.justice.laa.portal.landingpage.service.OboTokenService;
 
@@ -172,6 +173,16 @@ public class LiveUserDataApiClient implements UserDataApiClient {
         String token = oboTokenService.acquireOboToken(userAccessToken, userOid);
         return retrieve(userDataApiRestClient.get().uri("/api/v1/queries/user-profiles/{id}", profileId), token, cid)
                 .body(UserProfileDetailView.class);
+    }
+
+    @Override
+    public UserView getUserAccount(String userAccessToken, String userOid, String correlationId) {
+        String cid = resolveCorrelationId(correlationId);
+        String token = oboTokenService.acquireOboToken(userAccessToken, userOid);
+        logger.debug("Calling data API GET /queries/users/{userEntraObjectId}: correlationId={}", cid);
+
+        return retrieve(userDataApiRestClient.get().uri("/api/v1/queries/users/{userEntraObjectId}", userOid),
+                token, cid).body(UserView.class);
     }
 
     private void addFilter(UriBuilder builder, Map<String, String> filters, String name, String value) {

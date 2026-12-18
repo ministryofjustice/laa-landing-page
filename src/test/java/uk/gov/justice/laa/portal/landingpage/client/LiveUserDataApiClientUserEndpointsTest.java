@@ -14,6 +14,7 @@ import uk.gov.justice.laa.datauserapi.contracts.domain.UserType;
 import uk.gov.justice.laa.datauserapi.contracts.request.CreateUserAccountRequest;
 import uk.gov.justice.laa.datauserapi.contracts.response.CreateUserAccountResponse;
 import uk.gov.justice.laa.datauserapi.contracts.response.UserAccountSummaryPage;
+import uk.gov.justice.laa.datauserapi.contracts.response.UserView;
 import uk.gov.justice.laa.portal.landingpage.service.OboTokenService;
 
 import java.util.UUID;
@@ -125,6 +126,36 @@ class LiveUserDataApiClientUserEndpointsTest {
                 new CreateUserAccountRequest("a@b.com", "First", "Last", UserType.EXTERNAL, false, FIRM_ID)))
                 .isInstanceOfSatisfying(UserDataApiClientException.class, e -> {
                     assertThat(e.getStatusCode()).isEqualTo(409);
+                    assertThat(e.getMessage()).doesNotContain("secret detail");
+                });
+    }
+
+    @Test
+    void getUserAccount_callsUserEndpointWithCallersOwnOid() {
+        server.expect(requestTo(BASE + "/api/v1/queries/users/oid"))
+                .andExpect(method(HttpMethod.GET))
+                .andExpect(header("Authorization", "Bearer obo"))
+                .andExpect(header("X-Correlation-ID", "cid"))
+                .andRespond(withSuccess("{\"userAccount\":{\"email\":\"a@b.com\",\"firstName\":\"A\","
+                        + "\"lastName\":\"B\",\"multiFirmUser\":true},\"activeProfile\":{\"userType\":\"EXTERNAL\","
+                        + "\"roles\":[]}}", MediaType.APPLICATION_JSON));
+
+        UserView result = client.getUserAccount("user", "oid", "cid");
+
+        assertThat(result.userAccount().email()).isEqualTo("a@b.com");
+        assertThat(result.activeProfile().userType()).isEqualTo(UserType.EXTERNAL);
+        server.verify();
+    }
+
+    @Test
+    void getUserAccount_mapsNotFoundToClientException() {
+        server.expect(requestTo(BASE + "/api/v1/queries/users/oid"))
+                .andRespond(withStatus(HttpStatus.NOT_FOUND).contentType(MediaType.APPLICATION_JSON)
+                        .body("{\"detail\":\"secret detail\"}"));
+
+        assertThatThrownBy(() -> client.getUserAccount("user", "oid", "cid"))
+                .isInstanceOfSatisfying(UserDataApiClientException.class, e -> {
+                    assertThat(e.getStatusCode()).isEqualTo(404);
                     assertThat(e.getMessage()).doesNotContain("secret detail");
                 });
     }
