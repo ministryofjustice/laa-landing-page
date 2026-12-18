@@ -44,7 +44,6 @@
         <script th:inline="javascript">
             window.dataLayer = window.dataLayer || [];
             function gtag(){dataLayer.push(arguments);}
-            gtag('js', new Date());
 
             const uuidPattern = /\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?=\/|\?|$)/gi;
 
@@ -64,6 +63,8 @@
                 ga_page_title: safePath,
                 ga_cookie_domain: window.location.hostname
             });
+
+            gtag('js', new Date());
         </script>
     </th:block>
 </head>
