@@ -7,7 +7,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import uk.gov.justice.laa.portal.landingpage.entity.Announcement;
-import uk.gov.justice.laa.portal.landingpage.exception.GlobalExceptionHandler;
+import uk.gov.justice.laa.portal.landingpage.exception.AnnouncementApiExceptionHandler;
 import uk.gov.justice.laa.portal.landingpage.repository.AnnouncementRepository;
 import uk.gov.justice.laa.portal.landingpage.service.AnnouncementService;
 
@@ -28,7 +28,7 @@ class AnnouncementApiErrorTest {
         AnnouncementRepository repository = mock(AnnouncementRepository.class);
         when(repository.save(any(Announcement.class))).thenThrow(new IllegalStateException("private database detail"));
         MockMvc mvc = MockMvcBuilders.standaloneSetup(new AnnouncementApiController(new AnnouncementService(repository)))
-                .setControllerAdvice(new GlobalExceptionHandler())
+                .setControllerAdvice(new AnnouncementApiExceptionHandler())
                 .build();
 
         mvc.perform(post("/laa/announcements").contentType("application/json")
@@ -51,7 +51,7 @@ class AnnouncementApiErrorTest {
         when(repository.save(any(Announcement.class))).thenThrow(new IllegalStateException("private database detail"));
         doThrow(new IllegalStateException("private database detail")).when(repository).delete(existing);
         MockMvc mvc = MockMvcBuilders.standaloneSetup(new AnnouncementApiController(new AnnouncementService(repository)))
-                .setControllerAdvice(new GlobalExceptionHandler())
+                .setControllerAdvice(new AnnouncementApiExceptionHandler())
                 .build();
 
         mvc.perform(get("/laa/announcements/{id}", id))

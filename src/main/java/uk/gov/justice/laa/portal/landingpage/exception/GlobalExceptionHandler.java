@@ -5,21 +5,15 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authorization.AuthorizationDeniedException;
-import org.springframework.web.ErrorResponse;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
-import org.springframework.web.servlet.HandlerMapping;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 import org.springframework.web.servlet.view.RedirectView;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
-import java.util.List;
 import lombok.extern.slf4j.Slf4j;
-import uk.gov.justice.laa.portal.landingpage.dto.AnnouncementInputException;
-import uk.gov.justice.laa.portal.landingpage.dto.AnnouncementServerErrorResponse;
-import uk.gov.justice.laa.portal.landingpage.dto.AnnouncementValidationErrorResponse;
 import uk.gov.justice.laa.portal.landingpage.dto.ClaimEnrichmentResponse;
 
 /**
@@ -35,16 +29,8 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
-    public ResponseEntity<?> handleValidationExceptions(MethodArgumentNotValidException ex, HttpServletRequest request) {
+    public ResponseEntity<ClaimEnrichmentResponse> handleValidationExceptions(MethodArgumentNotValidException ex) {
         log.warn("Validation exception occurred", ex);
-        if (isAnnouncementCreation(request)) {
-            List<String> errors = ex.getBindingResult().getFieldErrors().stream()
-                    .map(error -> error.getDefaultMessage())
-                    .distinct()
-                    .sorted()
-                    .toList();
-            return ResponseEntity.badRequest().body(AnnouncementValidationErrorResponse.of(errors));
-        }
         return createErrorResponse(HttpStatus.BAD_REQUEST, "Invalid request");
     }
 
@@ -113,23 +99,8 @@ public class GlobalExceptionHandler {
      */
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
-    public ResponseEntity<?> handleMalformedJson(HttpMessageNotReadableException ex,
+    public ResponseEntity<ClaimEnrichmentResponse> handleMalformedJson(HttpMessageNotReadableException ex,
                                                                        HttpServletRequest request) {
-        Object pattern = request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE);
-        boolean announcementUpdate = "PATCH".equals(request.getMethod())
-                && pattern != null && "/laa/announcements/{id}".equals(pattern.toString());
-        if (isAnnouncementCreation(request) || announcementUpdate) {
-            log.warn("Invalid announcement request", ex);
-            Throwable cause = ex;
-            while (cause != null) {
-                if (cause instanceof AnnouncementInputException) {
-                    return ResponseEntity.badRequest().body(AnnouncementValidationErrorResponse.of(List.of(cause.getMessage())));
-                }
-                cause = cause.getCause();
-            }
-            return ResponseEntity.badRequest().body(AnnouncementValidationErrorResponse.of(
-                    List.of("Request body must be valid JSON with correctly typed fields")));
-        }
         if (isApiRequest(request.getHeader("Accept"), request.getHeader("Content-Type"), request.getRequestURI())) {
             log.warn("Malformed JSON request", ex);
             return createErrorResponse(
@@ -145,28 +116,7 @@ public class GlobalExceptionHandler {
      * Web requests will be handled by the error controller
      */
     @ExceptionHandler(Exception.class)
-    public ResponseEntity<?> handleGenericException(Exception ex, HttpServletRequest request) {
-        if (isAnnouncementCreation(request)) {
-            log.error("Failed to create announcement", ex);
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(AnnouncementServerErrorResponse.creationFailed());
-        }
-        Object pattern = request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE);
-        if (pattern != null && "/laa/announcements/{id}".equals(pattern.toString())) {
-            if (ex instanceof ErrorResponse error && error.getStatusCode().is4xxClientError()) {
-                return ResponseEntity.status(error.getStatusCode()).body(java.util.Map.of("error", "Invalid request"));
-            }
-            String action = switch (request.getMethod()) {
-                case "GET" -> "retrieving";
-                case "PATCH" -> "updating";
-                case "DELETE" -> "deleting";
-                default -> null;
-            };
-            if (action != null) {
-                log.error("Error {} announcement", action, ex);
-                return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                        .body(AnnouncementServerErrorResponse.actionFailed(action));
-            }
-        }
+    public ResponseEntity<ClaimEnrichmentResponse> handleGenericException(Exception ex, HttpServletRequest request) {
         // Only handle API requests (requests that expect JSON responses)
         String acceptHeader = request.getHeader("Accept");
         String contentType = request.getHeader("Content-Type");
@@ -198,11 +148,6 @@ public class GlobalExceptionHandler {
 
         // Check if URI indicates API endpoint
         return requestUri != null && requestUri.startsWith("/api/");
-    }
-
-    private boolean isAnnouncementCreation(HttpServletRequest request) {
-        return "POST".equals(request.getMethod())
-                && (request.getContextPath() + "/laa/announcements").equals(request.getRequestURI());
     }
 
     private ResponseEntity<ClaimEnrichmentResponse> createErrorResponse(HttpStatus status, String message) {

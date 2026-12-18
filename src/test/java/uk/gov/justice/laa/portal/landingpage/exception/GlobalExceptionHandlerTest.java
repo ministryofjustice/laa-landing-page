@@ -88,16 +88,15 @@ class GlobalExceptionHandlerTest {
         MethodArgumentNotValidException exception = mock(MethodArgumentNotValidException.class);
 
         // Act
-        ResponseEntity<?> response =
-                exceptionHandler.handleValidationExceptions(exception, new MockHttpServletRequest());
+        ResponseEntity<ClaimEnrichmentResponse> response =
+                exceptionHandler.handleValidationExceptions(exception);
 
         // Assert
         assertNotNull(response);
         assertEquals(400, response.getStatusCode().value());
-        ClaimEnrichmentResponse body = (ClaimEnrichmentResponse) response.getBody();
-        assertFalse(body.isSuccess());
+        assertFalse(response.getBody().isSuccess());
 
-        assertEquals("Invalid request", body.getMessage());
+        assertEquals("Invalid request", response.getBody().getMessage());
     }
 
     @Test
@@ -144,14 +143,13 @@ class GlobalExceptionHandlerTest {
         request.addHeader("Accept", "application/json"); // Make it an API request
 
         // Act
-        ResponseEntity<?> response = exceptionHandler.handleGenericException(exception, request);
+        ResponseEntity<ClaimEnrichmentResponse> response = exceptionHandler.handleGenericException(exception, request);
 
         // Assert
         assertNotNull(response);
         assertEquals(500, response.getStatusCode().value());
-        ClaimEnrichmentResponse body = (ClaimEnrichmentResponse) response.getBody();
-        assertFalse(body.isSuccess());
-        assertEquals(errorMessage, body.getMessage());
+        assertFalse(response.getBody().isSuccess());
+        assertEquals(errorMessage, response.getBody().getMessage());
     }
 
     @Test
@@ -249,14 +247,13 @@ class GlobalExceptionHandlerTest {
         request.addHeader("Content-Type", "application/json"); // API request via Content-Type
 
         // Act
-        ResponseEntity<?> response = exceptionHandler.handleGenericException(exception, request);
+        ResponseEntity<ClaimEnrichmentResponse> response = exceptionHandler.handleGenericException(exception, request);
 
         // Assert
         assertNotNull(response);
         assertEquals(500, response.getStatusCode().value());
-        ClaimEnrichmentResponse body = (ClaimEnrichmentResponse) response.getBody();
-        assertFalse(body.isSuccess());
-        assertEquals(errorMessage, body.getMessage());
+        assertFalse(response.getBody().isSuccess());
+        assertEquals(errorMessage, response.getBody().getMessage());
     }
 
     @Test
@@ -268,14 +265,13 @@ class GlobalExceptionHandlerTest {
         request.setRequestURI("/api/claim/enrich"); // API request via URI
 
         // Act
-        ResponseEntity<?> response = exceptionHandler.handleGenericException(exception, request);
+        ResponseEntity<ClaimEnrichmentResponse> response = exceptionHandler.handleGenericException(exception, request);
 
         // Assert
         assertNotNull(response);
         assertEquals(500, response.getStatusCode().value());
-        ClaimEnrichmentResponse body = (ClaimEnrichmentResponse) response.getBody();
-        assertFalse(body.isSuccess());
-        assertEquals(errorMessage, body.getMessage());
+        assertFalse(response.getBody().isSuccess());
+        assertEquals(errorMessage, response.getBody().getMessage());
     }
 
     @Test
@@ -344,14 +340,13 @@ class GlobalExceptionHandlerTest {
         request.addHeader("Content-Type", "application/json");
 
         // Act
-        ResponseEntity<?> response =
+        ResponseEntity<ClaimEnrichmentResponse> response =
                 exceptionHandler.handleMalformedJson(exception, request);
 
         // Assert
         assertNotNull(response);
         assertEquals(400, response.getStatusCode().value());
-        ClaimEnrichmentResponse body = (ClaimEnrichmentResponse) response.getBody();
-        assertFalse(body.isSuccess());
-        assertEquals("Invalid request", body.getMessage());
+        assertFalse(response.getBody().isSuccess());
+        assertEquals("Invalid request", response.getBody().getMessage());
     }
 }
