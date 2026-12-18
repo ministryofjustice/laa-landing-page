@@ -16,16 +16,23 @@ import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcOperations;
 import org.springframework.security.oauth2.client.registration.ClientRegistration;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
+import org.springframework.http.MediaType;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -36,10 +43,18 @@ import uk.gov.justice.laa.portal.landingpage.service.CustomLogoutHandler;
 import uk.gov.justice.laa.portal.landingpage.service.LoginService;
 
 @SpringBootTest(classes = TestController.class)
-@Import({SecurityConfig.class, DevJwtDecoderConfig.class, SecurityConfigTest.OauthClientTestConfig.class,
-    SecurityConfigTest.PublicPagesTestController.class})
+@Import({SecurityConfig.class, SecurityConfigTest.TestJwtDecoderConfig.class,
+    SecurityConfigTest.OauthClientTestConfig.class, SecurityConfigTest.PublicPagesTestController.class})
 @ActiveProfiles("test")
 class SecurityConfigTest {
+
+    @TestConfiguration
+    static class TestJwtDecoderConfig {
+        @Bean
+        JwtDecoder jwtDecoder() {
+            return new DevJwtDecoderConfig().jwtDecoder();
+        }
+    }
 
     @Autowired
     private WebApplicationContext context;
@@ -78,6 +93,16 @@ class SecurityConfigTest {
         @GetMapping("/help")
         public String help() {
             return "help";
+        }
+
+        @GetMapping("/laa/announcements")
+        public String announcements() {
+            return "announcements";
+        }
+
+        @PostMapping("/laa/announcements")
+        public String createAnnouncement() {
+            return "announcement-created";
         }
     }
 
@@ -155,6 +180,44 @@ class SecurityConfigTest {
         mockMvc.perform(get("/help"))
                 .andExpect(status().isOk())
                 .andExpect(content().string("help"));
+    }
+
+    @Test
+    void announcementApiRequiresBearerToken() throws Exception {
+        mockMvc.perform(get("/laa/announcements"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(header().string("WWW-Authenticate", "Bearer"));
+    }
+
+    @Test
+    void announcementApiRejectsTokenWithoutAnnouncementsManageScope() throws Exception {
+        mockMvc.perform(get("/laa/announcements")
+                        .with(jwt().authorities(new SimpleGrantedAuthority("SCOPE_user_data.read"))))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void announcementApiAcceptsBearerTokenCarryingAnnouncementsManageScope() throws Exception {
+        mockMvc.perform(get("/laa/announcements")
+                        .header("Authorization", "Bearer oid__00000000-0000-0000-0000-000000000001_scope__Announcements.Manage"))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/laa/announcements")
+                        .header("Authorization", "Bearer oid__00000000-0000-0000-0000-000000000001_scope__user_data.read"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void announcementApiAllowsAnnouncementsManageScopeWithoutCsrf() throws Exception {
+        mockMvc.perform(get("/laa/announcements")
+                        .with(jwt().authorities(new SimpleGrantedAuthority("SCOPE_Announcements.Manage"))))
+                .andExpect(status().isOk())
+                .andExpect(content().string("announcements"));
+        mockMvc.perform(post("/laa/announcements")
+                        .with(jwt().authorities(new SimpleGrantedAuthority("SCOPE_Announcements.Manage")))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isOk())
+                .andExpect(content().string("announcement-created"));
     }
 
     /*

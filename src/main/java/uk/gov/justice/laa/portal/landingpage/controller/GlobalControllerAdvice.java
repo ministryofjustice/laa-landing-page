@@ -46,12 +46,17 @@ public class GlobalControllerAdvice {
         this.dataApiFeatureFlagService = dataApiFeatureFlagService;
     }
 
+    private static boolean isRestEndpoint(String uri) {
+        return uri != null && (uri.startsWith("/api/") || uri.equals("/laa/announcements")
+                || uri.startsWith("/laa/announcements/"));
+    }
+
     @ModelAttribute("activeFirm")
     public FirmDto getActiveFirm(Authentication authentication, HttpServletRequest request) {
         // Skip for claim enrichment and other rest endpoints
         if (request != null) {
             String uri = request.getRequestURI();
-            if (uri != null && uri.startsWith("/api/")) {
+            if (isRestEndpoint(uri)) {
                 return null;
             }
         }
@@ -104,7 +109,7 @@ public class GlobalControllerAdvice {
     public UiLabelsProperties getUiLabels(HttpServletRequest request) {
         if (request != null) {
             String uri = request.getRequestURI();
-            if (uri != null && uri.startsWith("/api/")) {
+            if (isRestEndpoint(uri)) {
                 return null;
             }
         }
@@ -136,7 +141,7 @@ public class GlobalControllerAdvice {
         // Skip for claim enrichment and other rest endpoints
         if (request != null) {
             String uri = request.getRequestURI();
-            if (uri != null && uri.startsWith("/api/")) {
+            if (isRestEndpoint(uri)) {
                 return null;
             }
         }
@@ -149,7 +154,7 @@ public class GlobalControllerAdvice {
         // Skip for claim enrichment and other rest endpoints
         if (request != null) {
             String uri = request.getRequestURI();
-            if (uri != null && uri.startsWith("/api/")) {
+            if (isRestEndpoint(uri)) {
                 return false;
             }
         }
@@ -163,7 +168,7 @@ public class GlobalControllerAdvice {
         // Skip for claim enrichment and other rest endpoints
         if (request != null) {
             String uri = request.getRequestURI();
-            if (uri != null && uri.startsWith("/api/")) {
+            if (isRestEndpoint(uri)) {
                 return false;
             }
         }

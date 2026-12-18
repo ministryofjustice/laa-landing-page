@@ -12,6 +12,7 @@ import uk.gov.justice.laa.portal.landingpage.entity.EntraUser;
 
 import java.util.UUID;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
@@ -45,6 +46,16 @@ public class SilasAdministrationTest extends RoleBasedAccessIntegrationTest {
                 .andExpect(model().attributeExists("apps"))
                 .andExpect(model().attributeExists("roles"))
                 .andExpect(model().attributeExists("appNames"));
+    }
+
+    @Test
+    public void testAdministrationDoesNotLinkToAnnouncementManagement() throws Exception {
+        MvcResult result = mockMvc.perform(get("/admin/silas-administration")
+                        .with(userOauth2Login(silasAdmins.getFirst())))
+                .andExpect(status().isOk())
+                .andReturn();
+        assertThat(result.getResponse().getContentAsString())
+                .doesNotContain("Manage announcements", "/admin/manage-announcements");
     }
 
     @Test
