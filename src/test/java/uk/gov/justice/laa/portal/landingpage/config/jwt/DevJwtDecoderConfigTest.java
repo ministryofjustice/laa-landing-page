@@ -36,6 +36,15 @@ class DevJwtDecoderConfigTest {
     }
 
     @Test
+    void shouldCarryScopeFromSyntheticToken() {
+        JwtDecoder jwtDecoder = new DevJwtDecoderConfig().jwtDecoder();
+
+        Jwt jwt = jwtDecoder.decode("oid__abc-123_scope__Announcements.Manage");
+
+        assertThat(jwt.getClaimAsString("scope")).isEqualTo("Announcements.Manage");
+    }
+
+    @Test
     void shouldHandleNullToken() {
         DevJwtDecoderConfig config = new DevJwtDecoderConfig();
         JwtDecoder jwtDecoder = config.jwtDecoder();

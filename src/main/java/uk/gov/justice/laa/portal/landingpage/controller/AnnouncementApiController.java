@@ -9,8 +9,6 @@ import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.access.AccessDeniedException;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -40,9 +38,6 @@ import uk.gov.justice.laa.portal.landingpage.service.AnnouncementService;
 @RequestMapping("/laa/announcements")
 public class AnnouncementApiController {
 
-    private static final String MANAGE_ANNOUNCEMENTS = "@accessControlService.authenticatedUserHasPermission("
-            + "T(uk.gov.justice.laa.portal.landingpage.entity.Permission).MANAGE_SERVICE_ANNOUNCEMENTS)";
-
     private final AnnouncementService announcementService;
 
     @GetMapping
@@ -54,7 +49,6 @@ public class AnnouncementApiController {
     }
 
     @PostMapping
-    @PreAuthorize(MANAGE_ANNOUNCEMENTS)
     public ResponseEntity<AnnouncementCreatedResponse> createAnnouncement(@Valid @RequestBody AnnouncementRequest request) {
         Announcement announcement = Announcement.builder()
                 .title(request.getTitle())
@@ -79,7 +73,6 @@ public class AnnouncementApiController {
 
     @Transactional
     @PatchMapping("/{id}")
-    @PreAuthorize(MANAGE_ANNOUNCEMENTS)
     public AnnouncementPatchDeleteResponse updateAnnouncement(@PathVariable UUID id,
                                                               @RequestBody AnnouncementPatchRequest patch) {
         if (!patch.hasFields()) {
@@ -108,14 +101,12 @@ public class AnnouncementApiController {
 
     @Transactional
     @DeleteMapping("/{id}")
-    @PreAuthorize(MANAGE_ANNOUNCEMENTS)
     public AnnouncementPatchDeleteResponse deleteAnnouncement(@PathVariable UUID id) {
         announcementService.delete(id);
         return new AnnouncementPatchDeleteResponse(true, "Announcement deleted successfully.");
     }
 
     @RequestMapping(value = {"", "/"}, method = {RequestMethod.PATCH, RequestMethod.DELETE})
-    @PreAuthorize(MANAGE_ANNOUNCEMENTS)
     public ResponseEntity<AnnouncementBadRequestResponse> missingAnnouncementId() {
         return ResponseEntity.badRequest().body(AnnouncementBadRequestResponse.of("Announcement ID is required"));
     }
@@ -141,11 +132,6 @@ public class AnnouncementApiController {
             return ResponseEntity.badRequest().body(AnnouncementBadRequestResponse.of("Announcement ID must be a valid UUID"));
         }
         return ResponseEntity.badRequest().body(Map.of("error", "Invalid request"));
-    }
-
-    @ExceptionHandler(AccessDeniedException.class)
-    public ResponseEntity<Map<String, String>> handleAccessDenied(AccessDeniedException exception) {
-        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", "Access denied"));
     }
 
     private ResponseStatusException badRequest() {
