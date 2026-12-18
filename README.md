@@ -178,7 +178,7 @@ http://localhost:8080
 
 ### Announcements API
 
-All `/laa/announcements` endpoints use stateless Bearer-token (Entra JWT) authentication, as in laa-data-user-api. There is no browser session and no CSRF token. The token must carry the `Announcements.Manage` scope (`api://<resource-app>/Announcements.Manage`); a missing or invalid token returns HTTP 401 with `WWW-Authenticate: Bearer`, and a valid token without the scope returns HTTP 403. In the `local`, `dev` and `test` profiles the token is not verified and `oid__<oid>_scope__Announcements.Manage` is accepted as a synthetic bearer value.
+All `/laa/announcements` endpoints use stateless Bearer-token (Entra JWT) authentication, as in laa-data-user-api. There is no browser session and no CSRF token. The token must carry the `Announcements.Manage` scope (`api://<resource-app>/Announcements.Manage`); a missing or invalid token returns HTTP 401 with `WWW-Authenticate: Bearer`, and a valid token without the scope returns HTTP 403. In the `local` profile only, the token is not verified and `oid__<oid>_scope__Announcements.Manage` is accepted as a synthetic bearer value; every deployed environment validates real Entra tokens.
 
 `GET /laa/announcements` and `GET /laa/announcements/{id}` return active and queued announcements, including those with a future start time. Announcements are excluded once their expiry time is reached; an expired or unknown ID returns 404. The list is ordered by severity, then most recent start time. The public start page continues to display only active announcements without signing in.
 

@@ -18,6 +18,7 @@ import org.springframework.security.oauth2.client.registration.ClientRegistratio
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -42,10 +43,18 @@ import uk.gov.justice.laa.portal.landingpage.service.CustomLogoutHandler;
 import uk.gov.justice.laa.portal.landingpage.service.LoginService;
 
 @SpringBootTest(classes = TestController.class)
-@Import({SecurityConfig.class, DevJwtDecoderConfig.class, SecurityConfigTest.OauthClientTestConfig.class,
-    SecurityConfigTest.PublicPagesTestController.class})
+@Import({SecurityConfig.class, SecurityConfigTest.TestJwtDecoderConfig.class,
+    SecurityConfigTest.OauthClientTestConfig.class, SecurityConfigTest.PublicPagesTestController.class})
 @ActiveProfiles("test")
 class SecurityConfigTest {
+
+    @TestConfiguration
+    static class TestJwtDecoderConfig {
+        @Bean
+        JwtDecoder jwtDecoder() {
+            return new DevJwtDecoderConfig().jwtDecoder();
+        }
+    }
 
     @Autowired
     private WebApplicationContext context;

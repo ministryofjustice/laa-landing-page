@@ -12,11 +12,12 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * JWT Decoder configuration for development environments
- * Provides a permissive JWT decoder that accepts any token for easier local testing
+ * JWT Decoder configuration for local development only.
+ * Provides a permissive JWT decoder that accepts any token for easier local testing.
+ * Deployed environments (including dev and test) must use the real decoder.
  */
 @Configuration
-@Profile({"dev", "local", "test"})
+@Profile("local")
 public class DevJwtDecoderConfig {
 
     private static final Pattern SYNTHETIC_TOKEN = Pattern.compile("oid__[^_]+_scope__(?<scope>.+)");
