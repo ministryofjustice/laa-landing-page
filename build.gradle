@@ -2,7 +2,7 @@ plugins {
     id 'uk.gov.justice.service.laa.laa-java-gradle-plugin' version '4.1.1'
     id 'uk.gov.justice.service.laa.laa-spring-boot-gradle-plugin' version '4.1.1'
     id 'org.springframework.boot' version '4.1.4' apply false
-    id "io.sentry.jvm.gradle" version "6.27.0"
+    id "io.sentry.jvm.gradle" version "6.29.0"
 }
 
 ext {
