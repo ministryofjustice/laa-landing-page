@@ -1,6 +1,7 @@
 plugins {
     id 'uk.gov.justice.service.laa.laa-java-gradle-plugin' version '4.1.1'
     id 'uk.gov.justice.service.laa.laa-spring-boot-gradle-plugin' version '4.1.1'
+    id 'org.springframework.boot' version '4.1.4' apply false
     id "io.sentry.jvm.gradle" version "6.27.0"
 }
 
@@ -73,24 +74,27 @@ configurations {
 
 // Fix vulns - remove when upgrades resolve these
 ext['logback.version'] = '1.6.5'
+ext['netty.version'] = '4.2.22.Final'
+ext['glassfish-jaxb.version'] = '4.0.10'
 
 dependencyManagement {
+    imports {
+        // Override the older Spring Boot BOM imported by the LAA starter.
+        mavenBom 'org.springframework.boot:spring-boot-dependencies:4.1.4'
+    }
+
     dependencies {
-        // CVE-2026-76183
-        dependencySet(group: 'org.apache.tomcat.embed', version: '11.0.29') {
-            entry 'tomcat-embed-core'
-            entry 'tomcat-embed-el'
-            entry 'tomcat-embed-websocket'
-        }
-        dependencySet(group: 'tools.jackson.core', version: '3.3.0') {
+        dependencySet(group: 'tools.jackson.core', version: '3.3.1') {
             entry 'jackson-core'
             entry 'jackson-databind'
         }
-        dependencySet(group: 'com.fasterxml.jackson.core', version: '2.23.0') {
+        dependencySet(group: 'com.fasterxml.jackson.core', version: '2.23.1') {
             entry 'jackson-core'
             entry 'jackson-databind'
         }
         dependency 'com.fasterxml.jackson.core:jackson-annotations:2.22'
+        // Snyk: upgrade the Guava copy shaded into GraphQL Java.
+        dependency 'com.graphql-java:graphql-java:25.2'
         // Snyk: ReDoS fixed in 1.67.0; keep API and context versions aligned.
         dependencySet(group: 'io.opentelemetry', version: '1.68.0') {
             entry 'opentelemetry-api'
