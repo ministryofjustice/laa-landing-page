@@ -605,6 +605,49 @@ public class RoleBaseAccessEditUserRoleTest extends RoleBasedAccessIntegrationTe
 
     }
 
+    @Test
+    @Transactional
+    public void testRestrictedAppRoleCanBeRemovedByUserWithoutAssignPermission() throws Exception {
+        // Build test app with two roles: one restricted to assignment by "External User Manager" only,
+        // and one freely assignable role, mirroring a user with multiple roles on the same app.
+        App testApp = buildLaaApp("Test External App", generateEntraId(), "TestExternalAppSecurityGroupOid");
+        AppRole restrictedRole = buildLaaAppRole(testApp, "Test Restricted App Role");
+        restrictedRole.setUserTypeRestriction(new UserType[] {UserType.EXTERNAL});
+        AppRole unrestrictedRole = buildLaaAppRole(testApp, "Test Unrestricted App Role");
+        unrestrictedRole.setUserTypeRestriction(new UserType[] {UserType.EXTERNAL});
+
+        testApp.setAppRoles(Set.of(restrictedRole, unrestrictedRole));
+        testApp = appRepository.saveAndFlush(testApp);
+        restrictedRole = testApp.getAppRoles().stream().filter(r -> r.getName().equals("Test Restricted App Role")).findFirst().orElseThrow();
+        unrestrictedRole = testApp.getAppRoles().stream().filter(r -> r.getName().equals("Test Unrestricted App Role")).findFirst().orElseThrow();
+
+        // Restrict assignment of the restricted role to the (internal) External User Manager authz role only.
+        AppRole externalUserManager = appRoleRepository.findByName(AuthzRole.EXTERNAL_USER_MANAGER.getRoleName()).orElseThrow();
+        RoleAssignment assignment = new RoleAssignment(externalUserManager, restrictedRole);
+        roleAssignmentRepository.saveAndFlush(assignment);
+
+        // Firm User Manager - cannot assign/grant the restricted role, but has general role-removal permission.
+        EntraUser loggedInUser = externalOnlyUserManagers.getFirst();
+        EntraUser editedUser = externalUsersNoRoles.getFirst();
+        UserProfile editedUserProfile = editedUser.getUserProfiles().stream().findFirst().orElseThrow();
+
+        // Pre-assign both roles directly, simulating a user who already holds the restricted role.
+        editedUserProfile.setAppRoles(Set.of(restrictedRole, unrestrictedRole));
+        userProfileRepository.saveAndFlush(editedUserProfile);
+
+        // Remove the restricted role via the UI workflow, keeping the unrestricted role selected.
+        Set<AppRole> editedUserRoles = updateUserRolesAndReturnRoles(loggedInUser, editedUser, testApp, Set.of(unrestrictedRole));
+
+        // The restricted role removal must persist, while the unrestricted role remains assigned.
+        Assertions.assertThat(editedUserRoles).doesNotContain(restrictedRole);
+        Assertions.assertThat(editedUserRoles).contains(unrestrictedRole);
+
+        // Teardown
+        roleAssignmentRepository.deleteAll();
+        deleteNonAuthzAppRoles(appRoleRepository);
+        deleteNonAuthzApps(appRepository);
+    }
+
     private void assertNoAppRoleSelectionAllowed(EntraUser loggedInUser, EntraUser editedUser) throws Exception {
         UserProfile editedUserProfile = editedUser.getUserProfiles().stream().findFirst().orElseThrow();
         MockHttpSession session = new MockHttpSession();
@@ -652,6 +695,71 @@ public class RoleBaseAccessEditUserRoleTest extends RoleBasedAccessIntegrationTe
                         .with(userOauth2Login(loggedInUser))
                         .with(csrf())
                         .param("roles", role.getId().toString())
+                        .param("selectedAppIndex", "0")
+                        .session(session))
+                .andExpect(status().is3xxRedirection())
+                .andReturn();
+        String cyaUrl = postAppsResult.getResponse().getRedirectedUrl();
+        Assertions.assertThat(cyaUrl).isNotNull();
+        this.mockMvc.perform(get(cyaUrl)
+                        .with(userOauth2Login(loggedInUser))
+                        .session(session))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        //Check your answer
+        postAppsResult = this.mockMvc.perform(post(String.format("/admin/users/edit/%s/roles-check-answer", editedUserProfile.getId().toString()))
+                        .with(userOauth2Login(loggedInUser))
+                        .with(csrf())
+                        .session(session))
+                .andExpect(status().is3xxRedirection())
+                .andReturn();
+        String confirmUrl = postAppsResult.getResponse().getRedirectedUrl();
+        Assertions.assertThat(confirmUrl).isNotNull();
+        this.mockMvc.perform(get(confirmUrl)
+                        .with(userOauth2Login(loggedInUser))
+                        .session(session))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        return userProfileRepository.findById(editedUserProfile.getId())
+                .orElseThrow()
+                .getAppRoles();
+    }
+
+    /**
+     * Submits the roles page for the given app with exactly {@code rolesToSelect} checked, allowing
+     * verification that roles omitted from the selection (i.e. removed) are actually persisted as removed,
+     * rather than only testing the single-role "assign" journey covered by {@link #assignRoleToUserAndReturnRoles}.
+     */
+    private Set<AppRole> updateUserRolesAndReturnRoles(EntraUser loggedInUser, EntraUser editedUser, App app, Set<AppRole> rolesToSelect) throws Exception {
+        UserProfile editedUserProfile = editedUser.getUserProfiles().stream().findFirst().orElseThrow();
+        MockHttpSession session = new MockHttpSession();
+
+        // Select app using post request.
+        MvcResult postAppsResult = this.mockMvc.perform(post(String.format("/admin/users/edit/%s/apps", editedUserProfile.getId()))
+                        .with(userOauth2Login(loggedInUser))
+                        .with(csrf())
+                        .session(session)
+                        .param("apps", app.getId().toString()))
+                .andExpect(status().is3xxRedirection())
+                .andReturn();
+
+        // Fetch redirected URL from response and request it.
+        String redirectedUrl = postAppsResult.getResponse().getRedirectedUrl();
+        Assertions.assertThat(redirectedUrl).isNotNull();
+        this.mockMvc.perform(get(redirectedUrl)
+                        .with(userOauth2Login(loggedInUser))
+                        .session(session))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        // Post roles, only selecting the given subset (any currently held role not in this set is being removed).
+        String[] roleIds = rolesToSelect.stream().map(role -> role.getId().toString()).toArray(String[]::new);
+        postAppsResult = this.mockMvc.perform(post(String.format("/admin/users/edit/%s/roles", editedUserProfile.getId().toString()))
+                        .with(userOauth2Login(loggedInUser))
+                        .with(csrf())
+                        .param("roles", roleIds)
                         .param("selectedAppIndex", "0")
                         .session(session))
                 .andExpect(status().is3xxRedirection())

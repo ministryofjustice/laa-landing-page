@@ -1804,17 +1804,21 @@ public class UserController {
         while (currentSelectedAppIndex < selectedApps.size()) {
             currentAppId = selectedApps.get(currentSelectedAppIndex);
             FirmType userFirmType = user.getFirm() != null ? user.getFirm().getType() : null;
-            roles = userService.getAppRolesByAppIdAndUserType(currentAppId,
+            List<AppRoleDto> allAppRoles = userService.getAppRolesByAppIdAndUserType(currentAppId,
                     user.getUserType(), userFirmType);
             UserProfile editorProfile = loginService.getCurrentProfile(authentication);
-            if (!roles.isEmpty()) {
-                roles = roleAssignmentService.filterRoles(editorProfile.getAppRoles(),
-                        roles.stream().map(role -> UUID.fromString(role.getId())).toList());
-            }
+            List<AppRoleDto> assignableRoles = allAppRoles.isEmpty() ? allAppRoles
+                    : roleAssignmentService.filterRoles(editorProfile.getAppRoles(),
+                            allAppRoles.stream().map(role -> UUID.fromString(role.getId())).toList());
+            // Roles the user already holds remain visible and removable even when the editor
+            // could not have newly assigned them. Assignment restrictions must only govern
+            // adding new roles, not removal of roles the user already has.
+            roles = includeHeldRoles(allAppRoles, assignableRoles, id);
             userRoles = userService.getUserAppRolesByUserId(id);
 
-            // Skip role selection if there is only one selectable role
-            if (roles.size() != 1) {
+            // Skip role selection only when there is exactly one role the editor could newly
+            // assign and no held-but-restricted roles are present for the editor to decide on.
+            if (assignableRoles.size() != 1 || roles.size() != 1) {
                 break;
             }
 
@@ -1853,9 +1857,7 @@ public class UserController {
         // Skip the role selection page when the editor cannot select any roles for this app,
         // but the user already has retained (hidden) roles. Store those retained roles so
         // they are included in the check answers and save journey.
-        UserProfile editorProfile = loginService.getCurrentProfile(authentication);
-        List<String> retainedRoleIds =
-                getRetainedRoleIds(id, editorProfile, currentAppId);
+        List<String> retainedRoleIds = getRetainedRoleIds(id, currentAppId);
         boolean hasSelectableRoles = appRoleViewModels.stream()
                 .anyMatch(role -> !role.isHiddenFromSelection());
         if (!hasSelectableRoles && !retainedRoleIds.isEmpty()) {
@@ -1940,20 +1942,42 @@ public class UserController {
     }
 
     /**
-     * Returns the ids of the user's roles for the given app that the editor is not allowed to
-     * change, and which are therefore retained when the roles are saved. These roles are filtered
-     * out of the edit screen entirely, so they are never posted back with the form, but they still
-     * count towards the "at least one role" requirement.
+     * Returns the ids of the user's roles for the given app that cannot be presented on the edit
+     * screen at all (because their app is disabled), and which are therefore retained when the
+     * roles are saved. These roles are filtered out of the edit screen entirely, so they are never
+     * posted back with the form, but they still count towards the "at least one role" requirement.
+     *
+     * <p>Note: role assignment restrictions (which govern whether the editor could newly assign a
+     * given role) must not cause a role to be retained here - they only control adding new roles,
+     * not removing roles the user already holds. Roles the user already holds are always shown,
+     * and remain removable, via {@link #includeHeldRoles(List, List, String)}.
      */
-    private List<String> getRetainedRoleIds(String userProfileId, UserProfile editorProfile, String appId) {
+    private List<String> getRetainedRoleIds(String userProfileId, String appId) {
         return userService.getUserAppRolesByUserId(userProfileId).stream()
                 .filter(role -> role.getApp() != null
                         && (appId == null || appId.equals(role.getApp().getId())))
-                .filter(role -> !role.getApp().isEnabled()
-                        || !roleAssignmentService.canAssignRole(
-                                editorProfile.getAppRoles(),
-                                List.of(role.getId())))
+                .filter(role -> !role.getApp().isEnabled())
                 .map(AppRoleDto::getId)
+                .toList();
+    }
+
+    /**
+     * Combines the roles the editor could newly assign (per role assignment restrictions) with any
+     * roles the user already holds for the app, so that already-assigned roles remain visible and
+     * removable even when the editor is not permitted to newly grant them. Assignment restrictions
+     * must only prevent adding new roles, never prevent removal of a role the user already has.
+     */
+    private List<AppRoleDto> includeHeldRoles(List<AppRoleDto> allAppRoles, List<AppRoleDto> assignableRoles,
+            String userProfileId) {
+        if (allAppRoles.isEmpty()) {
+            return allAppRoles;
+        }
+        Set<String> assignableIds = assignableRoles.stream().map(AppRoleDto::getId).collect(Collectors.toSet());
+        Set<String> heldRoleIds = userService.getUserAppRolesByUserId(userProfileId).stream()
+                .map(AppRoleDto::getId)
+                .collect(Collectors.toSet());
+        return allAppRoles.stream()
+                .filter(role -> assignableIds.contains(role.getId()) || heldRoleIds.contains(role.getId()))
                 .toList();
     }
 
@@ -2004,11 +2028,7 @@ public class UserController {
         String currentAppId = selectedApps.size() > selectedAppIndex ? selectedApps.get(selectedAppIndex) : null;
         boolean retainsHiddenRole = false;
         if (result.hasErrors() && !noRolesAvailable) {
-            retainsHiddenRole = !getRetainedRoleIds(
-                    id,
-                    loginService.getCurrentProfile(authentication),
-                    currentAppId
-            ).isEmpty();
+            retainsHiddenRole = !getRetainedRoleIds(id, currentAppId).isEmpty();
         }
         if (result.hasErrors() && !noRolesAvailable && !retainsHiddenRole) {
             final UserProfileDto user = userService.getUserProfileById(id).orElseThrow();
@@ -2173,7 +2193,6 @@ public class UserController {
             Authentication authentication) {
         UUID uuid = UUID.fromString(id);
 
-        UserProfile editorUserProfile = loginService.getCurrentProfile(authentication);
         UserProfileDto user = userService.getUserProfileById(id).orElseThrow();
         @SuppressWarnings("unchecked")
         Map<Integer, List<String>> allSelectedRolesByPage = (Map<Integer, List<String>>) session
@@ -2184,7 +2203,7 @@ public class UserController {
         List<String> allSelectedRoles = allSelectedRolesByPage.values().stream().filter(Objects::nonNull)
                 .flatMap(List::stream)
                 .toList();
-        List<String> nonEditableRoles = getRetainedRoleIds(id, editorUserProfile, null);
+        List<String> nonEditableRoles = getRetainedRoleIds(id, null);
         CurrentUserDto currentUserDto = loginService.getCurrentUser(authentication);
         UserProfile editorProfile = loginService.getCurrentProfile(authentication);
         List<UUID> roleUuids = allSelectedRoles.stream().map(UUID::fromString).toList();
@@ -2194,31 +2213,43 @@ public class UserController {
             final String ccmsErrorMsg = "This user has not been migrated, so is unable to access CCMS. Remove any CCMS or PUI role before saving.";
             return rolesCheckAnswerErrorRedirect(uuid, ccmsErrorMsg);
         }
-        if (roleAssignmentService.canAssignRole(editorProfile.getAppRoles(), allSelectedRoles)) {
-            try {
-                Map<String, String> updateResult = userService.updateUserRoles(id, allSelectedRoles,
-                        nonEditableRoles, currentUserDto.getUserId());
-                if (updateResult.get("error") != null) {
-                    String errorMessage = updateResult.get("error");
-                    return rolesCheckAnswerErrorRedirect(uuid, errorMessage);
-                }
-                UpdateUserAuditEvent updateUserAuditEvent = new UpdateUserAuditEvent(
-                        editorProfile.getId(),
-                        currentUserDto,
-                        user.getEntraUser(), updateResult.get("diff"),
-                        "role");
-                eventService.logEvent(updateUserAuditEvent);
-                notifyExternalUserRoleChange(user, updateResult.get("diff"), "Service roles");
-            } catch (DataIntegrityViolationException e) {
-                log.warn("Duplicate role assignment detected for user {} - continuing to confirmation", id);
-            } catch (BadRequestException ex) {
-                final String errorMessage = "An unexpected error occurred while updating user roles. Please contact support.";
-                return rolesCheckAnswerErrorRedirect(uuid, errorMessage);
-            } catch (Exception e) {
-                log.warn("Error updating user roles for user {}: {}", id, e.getMessage(), e);
-                final String errorMessage = "An unexpected error occurred while updating user roles. Please try again later.";
+        // Role assignment restrictions only govern adding new roles to a user; they must never
+        // prevent an authorised editor from removing roles the user already holds. Only check the
+        // restriction against roles that are genuinely new (not already assigned to the user).
+        Set<String> existingRoleIds = userService.getUserAppRolesByUserId(id).stream()
+                .map(AppRoleDto::getId)
+                .collect(Collectors.toSet());
+        List<String> newlyAddedRoles = allSelectedRoles.stream()
+                .filter(roleId -> !existingRoleIds.contains(roleId))
+                .toList();
+        if (!newlyAddedRoles.isEmpty()
+                && !roleAssignmentService.canAssignRole(editorProfile.getAppRoles(), newlyAddedRoles)) {
+            final String errorMessage = "You do not have permission to assign one or more of the selected roles.";
+            return rolesCheckAnswerErrorRedirect(uuid, errorMessage);
+        }
+        try {
+            Map<String, String> updateResult = userService.updateUserRoles(id, allSelectedRoles,
+                    nonEditableRoles, currentUserDto.getUserId());
+            if (updateResult.get("error") != null) {
+                String errorMessage = updateResult.get("error");
                 return rolesCheckAnswerErrorRedirect(uuid, errorMessage);
             }
+            UpdateUserAuditEvent updateUserAuditEvent = new UpdateUserAuditEvent(
+                    editorProfile.getId(),
+                    currentUserDto,
+                    user.getEntraUser(), updateResult.get("diff"),
+                    "role");
+            eventService.logEvent(updateUserAuditEvent);
+            notifyExternalUserRoleChange(user, updateResult.get("diff"), "Service roles");
+        } catch (DataIntegrityViolationException e) {
+            log.warn("Duplicate role assignment detected for user {} - continuing to confirmation", id);
+        } catch (BadRequestException ex) {
+            final String errorMessage = "An unexpected error occurred while updating user roles. Please contact support.";
+            return rolesCheckAnswerErrorRedirect(uuid, errorMessage);
+        } catch (Exception e) {
+            log.warn("Error updating user roles for user {}: {}", id, e.getMessage(), e);
+            final String errorMessage = "An unexpected error occurred while updating user roles. Please try again later.";
+            return rolesCheckAnswerErrorRedirect(uuid, errorMessage);
         }
         // Clear the session
         session.removeAttribute("editUserAllSelectedRoles");

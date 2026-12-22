@@ -2420,7 +2420,6 @@ class UserControllerTest {
                 .build();
         when(userService.getUserProfileById(userId.toString())).thenReturn(Optional.ofNullable(userProfile));
         HttpSession session = new MockHttpSession();
-        when(roleAssignmentService.canAssignRole(any(), any())).thenReturn(true);
         when(userService.updateUserRoles(userId.toString(), new ArrayList<>(), new ArrayList<>(),
                 currentUserDto.getUserId())).thenReturn(Map.of("diff", "changed"));
         session.setAttribute("editUserAllSelectedRoles", new HashMap<>());
@@ -2465,7 +2464,6 @@ class UserControllerTest {
                 .build();
         when(userService.getUserProfileById(userId.toString())).thenReturn(Optional.ofNullable(userProfile));
         HttpSession session = new MockHttpSession();
-        when(roleAssignmentService.canAssignRole(any(), any())).thenReturn(true);
         when(userService.updateUserRoles(userId.toString(), new ArrayList<>(), new ArrayList<>(),
                 currentUserDto.getUserId()))
                 .thenReturn(
@@ -2498,7 +2496,6 @@ class UserControllerTest {
         when(userService.getUserProfileById(userId.toString())).thenReturn(Optional.ofNullable(userProfile));
         HttpSession session = new MockHttpSession();
         session.setAttribute("editUserAllSelectedRoles", new HashMap<>());
-        when(roleAssignmentService.canAssignRole(any(), any())).thenReturn(true);
         when(userService.updateUserRoles(any(), any(), any(), any()))
                 .thenThrow(new DataIntegrityViolationException(
                         "could not execute statement; constraint [user_profile_app_role_pkey]"));
@@ -2528,7 +2525,6 @@ class UserControllerTest {
         when(userService.getUserProfileById(userId.toString())).thenReturn(Optional.ofNullable(userProfile));
         HttpSession session = new MockHttpSession();
         session.setAttribute("editUserAllSelectedRoles", new HashMap<>());
-        when(roleAssignmentService.canAssignRole(any(), any())).thenReturn(true);
         when(userService.updateUserRoles(any(), any(), any(), any()))
                 .thenThrow(new TechServicesClientException(
                         "Error while sending security group changes to Tech Services."));
@@ -3753,7 +3749,9 @@ class UserControllerTest {
         BindingResult bindingResult = Mockito.mock(BindingResult.class);
         when(bindingResult.hasErrors()).thenReturn(true);
 
-        AppDto app = AppDto.builder().id("app-1").name("Manage Your Users").enabled(true).build();
+        // Roles for a disabled app can never be presented on the edit screen, so they are
+        // retained regardless of validation errors on the currently editable app.
+        AppDto app = AppDto.builder().id("app-1").name("Manage Your Users").enabled(false).build();
         AppRoleDto externalUserAdminRole = AppRoleDto.builder().id(UUID.randomUUID().toString())
                 .name("External User Admin").app(app).build();
         AppRoleViewModel visibleRole = AppRoleViewModel.builder().id(externalUserAdminRole.getId())
@@ -3766,13 +3764,9 @@ class UserControllerTest {
         testSession.setAttribute("editProfileUserRolesModel", modelFromSession);
         testSession.setAttribute("selectedApps", List.of("app-1"));
 
-        UserProfile editorProfile = UserProfile.builder().appRoles(new HashSet<>()).build();
-        when(loginService.getCurrentProfile(authentication)).thenReturn(editorProfile);
         String userId = "123e4567-e89b-12d3-a456-426614174000";
         AppRoleDto securityResponseRole = AppRoleDto.builder().id(UUID.randomUUID().toString()).name("Security Response").app(app).build();
         when(userService.getUserAppRolesByUserId(userId)).thenReturn(List.of(externalUserAdminRole, securityResponseRole));
-        when(roleAssignmentService.canAssignRole(eq(editorProfile.getAppRoles()), anyList()))
-                .thenAnswer(inv -> !((List<String>) inv.getArgument(1)).contains(securityResponseRole.getId()));
 
         // When
         RolesForm rolesForm = new RolesForm();
@@ -3811,12 +3805,9 @@ class UserControllerTest {
         testSession.setAttribute("selectedApps", List.of("app-1"));
         testSession.setAttribute("roleSelectableAppIndexes", Set.of(0));
 
-        UserProfile editorProfile = UserProfile.builder().appRoles(new HashSet<>()).build();
-        when(loginService.getCurrentProfile(authentication)).thenReturn(editorProfile);
         String userId = "123e4567-e89b-12d3-a456-426614174000";
         AppRoleDto securityResponseRole = AppRoleDto.builder().id(UUID.randomUUID().toString()).name("Security Response").app(app).build();
         when(userService.getUserAppRolesByUserId(userId)).thenReturn(List.of(externalUserAdminRole, securityResponseRole));
-        when(roleAssignmentService.canAssignRole(eq(editorProfile.getAppRoles()), anyList())).thenReturn(true);
         when(userService.getUserProfileById(userId)).thenReturn(Optional.of(new UserProfileDto()));
 
         // When
