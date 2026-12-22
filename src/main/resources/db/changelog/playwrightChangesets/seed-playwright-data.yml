@@ -2029,3 +2029,29 @@ databaseChangeLog:
                     WHERE existing_role.user_profile_id = up.id
                       AND existing_role.app_role_id = ar.id
                 );
+
+  - changeSet:
+      id: status-update-external-user
+      author: playwright-automation
+      context: playwright
+      changes:
+        - sql:
+            dbms: postgresql
+            sql: |
+              INSERT INTO entra_user (id, email, first_name, last_name, entra_oid, status, multi_firm_user,
+                                      created_by, last_modified_by, created_date, last_modified_date, invitation_status)
+              VALUES (gen_random_uuid(), 'playwright-status-update@playwrighttest.com', 'Playwright',
+                      'StatusUpdateUser', gen_random_uuid(), 'ACTIVE', false, 'System', 'System',
+                      NOW(), NOW(), 'VERIFICATION_SUCCESS');
+
+              INSERT INTO user_profile (id, entra_user_id, firm_id, active_profile, status, silas_status, user_type,
+                                        created_date, last_modified_date, created_by, last_modified_by,
+                                        last_sync_successful, unrestricted_office_access)
+              VALUES (gen_random_uuid(), (SELECT id FROM entra_user WHERE email = 'playwright-status-update@playwrighttest.com'),
+                      '22222222-2222-2222-2222-222222222222', true, 'COMPLETE', 'COMPLETE', 'EXTERNAL',
+                      NOW(), NOW(), 'System', 'System', false, true);
+
+              INSERT INTO user_profile_app_role (user_profile_id, app_role_id)
+              VALUES ((SELECT up.id FROM user_profile up JOIN entra_user eu ON eu.id = up.entra_user_id
+                       WHERE eu.email = 'playwright-status-update@playwrighttest.com'),
+                      'dddddddd-dddd-dddd-dddd-aaaaaaaaaaaa');

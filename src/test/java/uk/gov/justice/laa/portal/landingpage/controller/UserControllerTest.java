@@ -2080,8 +2080,9 @@ class UserControllerTest {
         assertThat(model.getAttribute("apps")).isNotNull();
         @SuppressWarnings("unchecked")
         List<AppDto> apps = (List<AppDto>) model.getAttribute("apps");
-        assertThat(apps).hasSize(1);
+        assertThat(apps).hasSize(2);
         assertThat(apps.get(0).isSelected()).isTrue(); // Should be selected because user has this app
+        assertThat(apps.get(1).isSelected()).isTrue(); // Held restricted app must remain visible for explicit removal
     }
 
     @Test
@@ -2260,9 +2261,31 @@ class UserControllerTest {
         testSession.setAttribute("editUserAllSelectedRoles", existingRoles);
         when(userService.getRolesByIdIn(any())).thenReturn(app1Roles);
         when(userService.getAppsByUserType(any())).thenReturn(List.of(app1, app2, app3));
+        when(userService.getUserAppsByUserId(userId)).thenReturn(Set.of(app2));
+        final AppRoleDto app2HeldRestrictedRole = AppRoleDto.builder()
+                .id(UUID.randomUUID().toString()).app(app2).name("held restricted role").build();
+        when(userService.getUserAppRolesByUserId(userId))
+                .thenReturn(List.of(app2HeldRestrictedRole));
+        when(userService.getAppRolesByAppIdAndUserType(appId1.toString(), UserType.EXTERNAL, null))
+                .thenReturn(List.of(app1Role1Dto, app1Role2Dto));
+        final AppRoleDto app2AssignableRole = AppRoleDto.builder()
+                .id(UUID.randomUUID().toString()).app(app2).name("assignable role").build();
+        when(userService.getAppRolesByAppIdAndUserType(appId2.toString(), UserType.EXTERNAL, null))
+                .thenReturn(List.of(app2AssignableRole));
+        when(roleAssignmentService.filterRoles(any(), any()))
+                .thenAnswer(invocation -> {
+                    @SuppressWarnings("unchecked")
+                    List<UUID> roleIds = invocation.getArgument(1);
+                    return roleIds.stream()
+                            .filter(roleId -> roleId.toString().equals(app2AssignableRole.getId()))
+                            .map(roleId -> app2AssignableRole)
+                            .toList();
+                });
         when(loginService.getCurrentProfile(authentication))
                 .thenReturn(UserProfile.builder().appRoles(new HashSet<>()).build());
-        when(roleAssignmentService.canUserAssignRolesForApp(any(), any())).thenReturn(true, true, false);
+        when(roleAssignmentService.canUserAssignRolesForApp(any(), eq(app1))).thenReturn(true);
+        when(roleAssignmentService.canUserAssignRolesForApp(any(), eq(app2))).thenReturn(false);
+        when(roleAssignmentService.canUserAssignRolesForApp(any(), eq(app3))).thenReturn(false);
         // When
         model = new ExtendedModelMap();
         String view = userController.editUserRolesCheckAnswer(userId, null, model, testSession, authentication);
@@ -2276,6 +2299,7 @@ class UserControllerTest {
         assertThat(selectedAppRolesGrouped.get("app1").size()).isEqualTo(2);
         assertThat(selectedAppRolesGrouped.get("app2")).isNotNull();
         assertThat(selectedAppRolesGrouped.get("app2").size()).isEqualTo(1);
+        assertThat(selectedAppRolesGrouped.get("app2").getFirst().getTotalAppRoles()).isEqualTo(2);
     }
 
     @Test
@@ -2420,7 +2444,6 @@ class UserControllerTest {
                 .build();
         when(userService.getUserProfileById(userId.toString())).thenReturn(Optional.ofNullable(userProfile));
         HttpSession session = new MockHttpSession();
-        when(roleAssignmentService.canAssignRole(any(), any())).thenReturn(true);
         when(userService.updateUserRoles(userId.toString(), new ArrayList<>(), new ArrayList<>(),
                 currentUserDto.getUserId())).thenReturn(Map.of("diff", "changed"));
         session.setAttribute("editUserAllSelectedRoles", new HashMap<>());
@@ -2465,7 +2488,6 @@ class UserControllerTest {
                 .build();
         when(userService.getUserProfileById(userId.toString())).thenReturn(Optional.ofNullable(userProfile));
         HttpSession session = new MockHttpSession();
-        when(roleAssignmentService.canAssignRole(any(), any())).thenReturn(true);
         when(userService.updateUserRoles(userId.toString(), new ArrayList<>(), new ArrayList<>(),
                 currentUserDto.getUserId()))
                 .thenReturn(
@@ -2498,7 +2520,6 @@ class UserControllerTest {
         when(userService.getUserProfileById(userId.toString())).thenReturn(Optional.ofNullable(userProfile));
         HttpSession session = new MockHttpSession();
         session.setAttribute("editUserAllSelectedRoles", new HashMap<>());
-        when(roleAssignmentService.canAssignRole(any(), any())).thenReturn(true);
         when(userService.updateUserRoles(any(), any(), any(), any()))
                 .thenThrow(new DataIntegrityViolationException(
                         "could not execute statement; constraint [user_profile_app_role_pkey]"));
@@ -2528,7 +2549,6 @@ class UserControllerTest {
         when(userService.getUserProfileById(userId.toString())).thenReturn(Optional.ofNullable(userProfile));
         HttpSession session = new MockHttpSession();
         session.setAttribute("editUserAllSelectedRoles", new HashMap<>());
-        when(roleAssignmentService.canAssignRole(any(), any())).thenReturn(true);
         when(userService.updateUserRoles(any(), any(), any(), any()))
                 .thenThrow(new TechServicesClientException(
                         "Error while sending security group changes to Tech Services."));
@@ -3753,7 +3773,9 @@ class UserControllerTest {
         BindingResult bindingResult = Mockito.mock(BindingResult.class);
         when(bindingResult.hasErrors()).thenReturn(true);
 
-        AppDto app = AppDto.builder().id("app-1").name("Manage Your Users").enabled(true).build();
+        // Roles for a disabled app can never be presented on the edit screen, so they are
+        // retained regardless of validation errors on the currently editable app.
+        AppDto app = AppDto.builder().id("app-1").name("Manage Your Users").enabled(false).build();
         AppRoleDto externalUserAdminRole = AppRoleDto.builder().id(UUID.randomUUID().toString())
                 .name("External User Admin").app(app).build();
         AppRoleViewModel visibleRole = AppRoleViewModel.builder().id(externalUserAdminRole.getId())
@@ -3766,13 +3788,9 @@ class UserControllerTest {
         testSession.setAttribute("editProfileUserRolesModel", modelFromSession);
         testSession.setAttribute("selectedApps", List.of("app-1"));
 
-        UserProfile editorProfile = UserProfile.builder().appRoles(new HashSet<>()).build();
-        when(loginService.getCurrentProfile(authentication)).thenReturn(editorProfile);
         String userId = "123e4567-e89b-12d3-a456-426614174000";
         AppRoleDto securityResponseRole = AppRoleDto.builder().id(UUID.randomUUID().toString()).name("Security Response").app(app).build();
         when(userService.getUserAppRolesByUserId(userId)).thenReturn(List.of(externalUserAdminRole, securityResponseRole));
-        when(roleAssignmentService.canAssignRole(eq(editorProfile.getAppRoles()), anyList()))
-                .thenAnswer(inv -> !((List<String>) inv.getArgument(1)).contains(securityResponseRole.getId()));
 
         // When
         RolesForm rolesForm = new RolesForm();
@@ -3811,12 +3829,9 @@ class UserControllerTest {
         testSession.setAttribute("selectedApps", List.of("app-1"));
         testSession.setAttribute("roleSelectableAppIndexes", Set.of(0));
 
-        UserProfile editorProfile = UserProfile.builder().appRoles(new HashSet<>()).build();
-        when(loginService.getCurrentProfile(authentication)).thenReturn(editorProfile);
         String userId = "123e4567-e89b-12d3-a456-426614174000";
         AppRoleDto securityResponseRole = AppRoleDto.builder().id(UUID.randomUUID().toString()).name("Security Response").app(app).build();
         when(userService.getUserAppRolesByUserId(userId)).thenReturn(List.of(externalUserAdminRole, securityResponseRole));
-        when(roleAssignmentService.canAssignRole(eq(editorProfile.getAppRoles()), anyList())).thenReturn(true);
         when(userService.getUserProfileById(userId)).thenReturn(Optional.of(new UserProfileDto()));
 
         // When
@@ -8690,6 +8705,54 @@ class UserControllerTest {
 
     @Nested
     class FirmTypeFilteringTests {
+
+        @ParameterizedTest
+        @CsvSource({"true", "false"})
+        void editUserRolesShowsHeldRoleExcludedByFirmType(boolean hasAssignableRole) {
+            String userId = UUID.randomUUID().toString();
+            AppDto app = AppDto.builder().id(UUID.randomUUID().toString()).name("Service").enabled(true).build();
+            AppDto otherApp = AppDto.builder().id(UUID.randomUUID().toString()).name("Other").enabled(true).build();
+            AppRoleDto heldRole = AppRoleDto.builder().id(UUID.randomUUID().toString()).name("Held role").app(app).build();
+            AppRoleDto assignableRole = AppRoleDto.builder()
+                    .id(UUID.randomUUID().toString()).name("Assignable role").app(app).build();
+            AppRoleDto otherHeldRole = AppRoleDto.builder()
+                    .id(UUID.randomUUID().toString()).name("Other role").app(otherApp).build();
+            UserProfileDto user = UserProfileDto.builder()
+                    .id(UUID.fromString(userId)).userType(UserType.EXTERNAL)
+                    .firm(FirmDto.builder().type(FirmType.CHAMBERS).build()).build();
+            MockHttpSession testSession = new MockHttpSession();
+            testSession.setAttribute("selectedApps", List.of(app.getId()));
+
+            when(userService.getUserProfileById(userId)).thenReturn(Optional.of(user));
+            when(userService.getUserAppRolesByUserId(userId))
+                    .thenReturn(hasAssignableRole
+                            ? List.of(heldRole, assignableRole, otherHeldRole) : List.of(heldRole, otherHeldRole));
+            when(userService.getAppRolesByAppIdAndUserType(app.getId(), UserType.EXTERNAL, FirmType.CHAMBERS))
+                    .thenReturn(hasAssignableRole ? List.of(assignableRole) : List.of());
+            when(loginService.getCurrentProfile(authentication))
+                    .thenReturn(UserProfile.builder().appRoles(new HashSet<>()).build());
+            if (hasAssignableRole) {
+                when(roleAssignmentService.filterRoles(any(), any())).thenReturn(List.of(assignableRole));
+            }
+            when(userService.getAppByAppId(app.getId())).thenReturn(Optional.of(app));
+            when(accessControlService.canRemoveAppRoles(userId)).thenReturn(true);
+
+            String view = userController.editUserRoles(userId, 0, new RolesForm(), null, authentication,
+                    model, testSession, redirectAttributes);
+
+            assertThat(view).isEqualTo("edit-user-roles");
+            @SuppressWarnings("unchecked")
+            List<AppRoleViewModel> displayedRoles = (List<AppRoleViewModel>) model.getAttribute("roles");
+            assertThat(displayedRoles).hasSize(hasAssignableRole ? 2 : 1);
+            assertThat(displayedRoles).extracting(AppRoleViewModel::getId)
+                    .contains(heldRole.getId()).doesNotContain(otherHeldRole.getId());
+            assertThat(displayedRoles.stream().filter(role -> role.getId().equals(heldRole.getId())).findFirst())
+                    .get().satisfies(role -> {
+                        assertThat(role.isSelected()).isTrue();
+                        assertThat(role.isChangeNotAllowed()).isFalse();
+                        assertThat(role.isHiddenFromSelection()).isFalse();
+                    });
+        }
 
         @Test
         public void testEditUserRolesPassesCorrectFirmTypeForChambersUser() {
