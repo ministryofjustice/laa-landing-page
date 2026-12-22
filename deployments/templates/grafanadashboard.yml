@@ -57,6 +57,89 @@ data:
             "type": "prometheus",
             "uid": "prometheus"
           },
+          "description": "Completed requests per second by instance, excluding health and Prometheus endpoints. Includes all HTTP response statuses.",
+          "fieldConfig": {
+            "defaults": {
+              "unit": "reqps"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 10,
+            "w": 12,
+            "x": 0,
+            "y": 1
+          },
+          "id": 74,
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "single"
+            }
+          },
+          "targets": [
+            {
+              "editorMode": "code",
+              "expr": "sum by (instance) (rate(http_server_requests_seconds_count{namespace='${cpnamespace}',uri!~'.*health.*|.*/prometheus'}[5m]))",
+              "legendFormat": "{{instance}}",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "HTTP Requests per Second by Instance",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "description": "HTTP requests being processed at scrape time by instance, including health checks and Prometheus scrapes. Short requests may complete between scrapes.",
+          "fieldConfig": {
+            "defaults": {
+              "min": 0,
+              "unit": "short"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 10,
+            "w": 12,
+            "x": 12,
+            "y": 1
+          },
+          "id": 75,
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "single"
+            }
+          },
+          "targets": [
+            {
+              "editorMode": "code",
+              "expr": "sum by (instance) (http_server_requests_active_seconds_count{namespace='${cpnamespace}'})",
+              "legendFormat": "{{instance}}",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "Concurrent HTTP Requests by Instance",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
           "fieldConfig": {
             "defaults": {
               "color": {
@@ -116,7 +199,7 @@ data:
             "h": 10,
             "w": 9,
             "x": 0,
-            "y": 1
+            "y": 11
           },
           "id": 61,
           "options": {
@@ -212,7 +295,7 @@ data:
             "h": 10,
             "w": 8,
             "x": 9,
-            "y": 1
+            "y": 11
           },
           "id": 46,
           "options": {
@@ -308,7 +391,7 @@ data:
             "h": 10,
             "w": 7,
             "x": 17,
-            "y": 1
+            "y": 11
           },
           "id": 4,
           "options": {
@@ -346,7 +429,7 @@ data:
             "h": 1,
             "w": 24,
             "x": 0,
-            "y": 11
+            "y": 21
           },
           "id": 64,
           "panels": [],
@@ -417,7 +500,7 @@ data:
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 12
+            "y": 22
           },
           "id": 58,
           "options": {
@@ -513,7 +596,7 @@ data:
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 12
+            "y": 22
           },
           "id": 57,
           "options": {
@@ -551,7 +634,7 @@ data:
             "h": 1,
             "w": 24,
             "x": 0,
-            "y": 20
+            "y": 30
           },
           "id": 63,
           "panels": [],
@@ -623,7 +706,7 @@ data:
             "h": 10,
             "w": 12,
             "x": 0,
-            "y": 21
+            "y": 31
           },
           "id": 42,
           "options": {
@@ -720,7 +803,7 @@ data:
             "h": 10,
             "w": 12,
             "x": 12,
-            "y": 21
+            "y": 31
           },
           "id": 44,
           "options": {
@@ -758,7 +841,7 @@ data:
             "h": 1,
             "w": 24,
             "x": 0,
-            "y": 31
+            "y": 41
           },
           "id": 62,
           "panels": [],
@@ -796,7 +879,7 @@ data:
             "h": 10,
             "w": 2,
             "x": 0,
-            "y": 32
+            "y": 42
           },
           "id": 2,
           "options": {
@@ -931,7 +1014,7 @@ data:
             "h": 10,
             "w": 8,
             "x": 2,
-            "y": 32
+            "y": 42
           },
           "id": 55,
           "options": {
@@ -1045,7 +1128,7 @@ data:
             "h": 10,
             "w": 7,
             "x": 10,
-            "y": 32
+            "y": 42
           },
           "id": 56,
           "options": {
@@ -1169,7 +1252,7 @@ data:
             "h": 10,
             "w": 7,
             "x": 17,
-            "y": 32
+            "y": 42
           },
           "id": 54,
           "options": {
@@ -1207,7 +1290,7 @@ data:
             "h": 1,
             "w": 24,
             "x": 0,
-            "y": 42
+            "y": 52
           },
           "id": 53,
           "panels": [],
@@ -1279,7 +1362,7 @@ data:
             "h": 9,
             "w": 8,
             "x": 0,
-            "y": 43
+            "y": 53
           },
           "id": 51,
           "options": {
@@ -1376,7 +1459,7 @@ data:
             "h": 9,
             "w": 8,
             "x": 8,
-            "y": 43
+            "y": 53
           },
           "id": 52,
           "options": {
@@ -1472,7 +1555,7 @@ data:
             "h": 9,
             "w": 8,
             "x": 16,
-            "y": 43
+            "y": 53
           },
           "id": 50,
           "options": {
@@ -1544,7 +1627,7 @@ data:
             "h": 1,
             "w": 24,
             "x": 0,
-            "y": 52
+            "y": 62
           },
           "id": 101,
           "panels": [],
@@ -1819,7 +1902,11 @@ data:
             "h": 9,
             "w": 12,
             "x": 0,
+<<<<<<< Updated upstream
             "y": 72
+=======
+            "y": 63
+>>>>>>> Stashed changes
           },
           "id": 60,
           "options": {
@@ -1848,7 +1935,7 @@ data:
               "useBackend": false
             }
           ],
-          "title": "Percentage of CPU request",
+          "title": "Percentage of CPU limit",
           "type": "timeseries"
         },
         {
@@ -1916,7 +2003,11 @@ data:
             "h": 9,
             "w": 12,
             "x": 12,
+<<<<<<< Updated upstream
             "y": 72
+=======
+            "y": 63
+>>>>>>> Stashed changes
           },
           "id": 49,
           "options": {
@@ -2019,7 +2110,11 @@ data:
             "h": 9,
             "w": 12,
             "x": 0,
+<<<<<<< Updated upstream
             "y": 81
+=======
+            "y": 72
+>>>>>>> Stashed changes
           },
           "id": 48,
           "options": {
@@ -2116,7 +2211,11 @@ data:
             "h": 9,
             "w": 12,
             "x": 12,
+<<<<<<< Updated upstream
             "y": 81
+=======
+            "y": 72
+>>>>>>> Stashed changes
           },
           "id": 59,
           "options": {
@@ -2171,7 +2270,11 @@ data:
             "h": 1,
             "w": 24,
             "x": 0,
+<<<<<<< Updated upstream
             "y": 90
+=======
+            "y": 81
+>>>>>>> Stashed changes
           },
           "id": 36,
           "panels": [],
@@ -2205,7 +2308,11 @@ data:
             "h": 10,
             "w": 2,
             "x": 0,
+<<<<<<< Updated upstream
             "y": 91
+=======
+            "y": 82
+>>>>>>> Stashed changes
           },
           "id": 16,
           "options": {
@@ -2305,7 +2412,11 @@ data:
             "h": 10,
             "w": 6,
             "x": 2,
+<<<<<<< Updated upstream
             "y": 91
+=======
+            "y": 82
+>>>>>>> Stashed changes
           },
           "id": 10,
           "options": {
@@ -2364,7 +2475,11 @@ data:
             "h": 10,
             "w": 2,
             "x": 8,
+<<<<<<< Updated upstream
             "y": 91
+=======
+            "y": 82
+>>>>>>> Stashed changes
           },
           "id": 18,
           "options": {
@@ -2463,7 +2578,11 @@ data:
             "h": 10,
             "w": 6,
             "x": 10,
+<<<<<<< Updated upstream
             "y": 91
+=======
+            "y": 82
+>>>>>>> Stashed changes
           },
           "id": 8,
           "options": {
@@ -2522,7 +2641,11 @@ data:
             "h": 10,
             "w": 2,
             "x": 16,
+<<<<<<< Updated upstream
             "y": 91
+=======
+            "y": 82
+>>>>>>> Stashed changes
           },
           "id": 14,
           "options": {
@@ -2621,7 +2744,11 @@ data:
             "h": 10,
             "w": 6,
             "x": 18,
+<<<<<<< Updated upstream
             "y": 91
+=======
+            "y": 82
+>>>>>>> Stashed changes
           },
           "id": 12,
           "options": {
@@ -2659,7 +2786,11 @@ data:
             "h": 1,
             "w": 24,
             "x": 0,
+<<<<<<< Updated upstream
             "y": 101
+=======
+            "y": 92
+>>>>>>> Stashed changes
           },
           "id": 66,
           "panels": [],
@@ -2718,7 +2849,11 @@ data:
             "h": 8,
             "w": 4,
             "x": 0,
+<<<<<<< Updated upstream
             "y": 102
+=======
+            "y": 93
+>>>>>>> Stashed changes
           },
           "id": 67,
           "options": {
@@ -2814,7 +2949,11 @@ data:
             "h": 8,
             "w": 10,
             "x": 4,
+<<<<<<< Updated upstream
             "y": 102
+=======
+            "y": 93
+>>>>>>> Stashed changes
           },
           "id": 68,
           "options": {
@@ -2907,7 +3046,11 @@ data:
             "h": 8,
             "w": 10,
             "x": 14,
+<<<<<<< Updated upstream
             "y": 102
+=======
+            "y": 93
+>>>>>>> Stashed changes
           },
           "id": 69,
           "options": {
@@ -3000,7 +3143,11 @@ data:
             "h": 8,
             "w": 12,
             "x": 0,
+<<<<<<< Updated upstream
             "y": 110
+=======
+            "y": 101
+>>>>>>> Stashed changes
           },
           "id": 70,
           "options": {
@@ -3115,7 +3262,11 @@ data:
             "h": 8,
             "w": 12,
             "x": 12,
+<<<<<<< Updated upstream
             "y": 110
+=======
+            "y": 101
+>>>>>>> Stashed changes
           },
           "id": 71,
           "options": {
@@ -3230,7 +3381,11 @@ data:
             "h": 8,
             "w": 12,
             "x": 0,
+<<<<<<< Updated upstream
             "y": 118
+=======
+            "y": 109
+>>>>>>> Stashed changes
           },
           "id": 72,
           "options": {
@@ -3334,7 +3489,11 @@ data:
             "h": 8,
             "w": 12,
             "x": 12,
+<<<<<<< Updated upstream
             "y": 118
+=======
+            "y": 109
+>>>>>>> Stashed changes
           },
           "id": 73,
           "options": {
@@ -3427,7 +3586,11 @@ data:
             "h": 1,
             "w": 24,
             "x": 0,
+<<<<<<< Updated upstream
             "y": 126
+=======
+            "y": 117
+>>>>>>> Stashed changes
           },
           "id": 65,
           "panels": [],
@@ -3519,7 +3682,11 @@ data:
             "h": 8,
             "w": 12,
             "x": 0,
+<<<<<<< Updated upstream
             "y": 127
+=======
+            "y": 118
+>>>>>>> Stashed changes
           },
           "id": 16,
           "options": {
@@ -3706,7 +3873,11 @@ data:
             "h": 8,
             "w": 12,
             "x": 12,
+<<<<<<< Updated upstream
             "y": 127
+=======
+            "y": 118
+>>>>>>> Stashed changes
           },
           "id": 18,
           "options": {
@@ -3894,7 +4065,11 @@ data:
             "h": 8,
             "w": 12,
             "x": 0,
+<<<<<<< Updated upstream
             "y": 135
+=======
+            "y": 126
+>>>>>>> Stashed changes
           },
           "id": 17,
           "options": {
@@ -4080,7 +4255,11 @@ data:
             "h": 8,
             "w": 12,
             "x": 12,
+<<<<<<< Updated upstream
             "y": 135
+=======
+            "y": 126
+>>>>>>> Stashed changes
           },
           "id": 19,
           "options": {
@@ -4306,7 +4485,11 @@ data:
             "h": 8,
             "w": 12,
             "x": 0,
+<<<<<<< Updated upstream
             "y": 143
+=======
+            "y": 134
+>>>>>>> Stashed changes
           },
           "id": 20,
           "options": {
@@ -4488,7 +4671,11 @@ data:
             "h": 8,
             "w": 12,
             "x": 12,
+<<<<<<< Updated upstream
             "y": 143
+=======
+            "y": 134
+>>>>>>> Stashed changes
           },
           "id": 21,
           "options": {
@@ -4670,7 +4857,11 @@ data:
             "h": 8,
             "w": 12,
             "x": 0,
+<<<<<<< Updated upstream
             "y": 151
+=======
+            "y": 142
+>>>>>>> Stashed changes
           },
           "id": 22,
           "options": {
@@ -4852,7 +5043,11 @@ data:
             "h": 8,
             "w": 12,
             "x": 12,
+<<<<<<< Updated upstream
             "y": 151
+=======
+            "y": 142
+>>>>>>> Stashed changes
           },
           "id": 23,
           "options": {
@@ -5034,7 +5229,11 @@ data:
             "h": 8,
             "w": 12,
             "x": 0,
+<<<<<<< Updated upstream
             "y": 159
+=======
+            "y": 150
+>>>>>>> Stashed changes
           },
           "id": 24,
           "options": {
@@ -5216,7 +5415,11 @@ data:
             "h": 8,
             "w": 12,
             "x": 12,
+<<<<<<< Updated upstream
             "y": 159
+=======
+            "y": 150
+>>>>>>> Stashed changes
           },
           "id": 25,
           "options": {
@@ -5404,7 +5607,11 @@ data:
             "h": 8,
             "w": 12,
             "x": 0,
+<<<<<<< Updated upstream
             "y": 167
+=======
+            "y": 158
+>>>>>>> Stashed changes
           },
           "id": 26,
           "options": {
@@ -5592,7 +5799,11 @@ data:
             "h": 8,
             "w": 12,
             "x": 12,
+<<<<<<< Updated upstream
             "y": 167
+=======
+            "y": 158
+>>>>>>> Stashed changes
           },
           "id": 27,
           "options": {
