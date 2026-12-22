@@ -897,8 +897,8 @@ public class ManageUsersTest extends BaseFrontEndTest {
     @Test
     @DisplayName("Verify status updates once roles are removed from complete user")
     public void verifyStatusUpdatesOnceRolesRemovedFromCompleteUser() {
-        final String userName = "Playwright FirmTwoUserViewer";
-        final String service = "Manage your users";
+        final String userName = "Playwright StatusUpdateUser";
+        final String service = "Test LAA App One";
 
         ManageUsersPage manageUsersPage =
                 loginAndGetManageUsersPage(TestUser.EXTERNAL_USER_MANAGER);
@@ -916,7 +916,7 @@ public class ManageUsersTest extends BaseFrontEndTest {
 
         manageUsersPage.assertStatusVisible("COMPLETE");
 
-        // Remove the user's Manage your users service
+        // Remove the user's only service
         manageUsersPage.clickServicesTab();
         manageUsersPage.clickChangeLink();
 
