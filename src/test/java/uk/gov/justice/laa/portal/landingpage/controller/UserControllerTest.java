@@ -2256,20 +2256,20 @@ class UserControllerTest {
                 .app(app1).name("role2").description("role2").build();
         AppRoleDto app1Role3Dto = AppRoleDto.builder().id(role2.toString())
                 .app(app1).name("role3").description("role3").build();
-        AppRoleDto app2AssignableRole = AppRoleDto.builder()
-                .id(UUID.randomUUID().toString()).app(app2).name("assignable role").build();
-        AppRoleDto app2HeldRestrictedRole = AppRoleDto.builder()
-                .id(UUID.randomUUID().toString()).app(app2).name("held restricted role").build();
         Map<String, AppRoleDto> app1Roles = Map.of(role1.toString(), app1Role1Dto, role2.toString(), app1Role2Dto,
                 role3.toString(), app1Role3Dto);
         testSession.setAttribute("editUserAllSelectedRoles", existingRoles);
         when(userService.getRolesByIdIn(any())).thenReturn(app1Roles);
         when(userService.getAppsByUserType(any())).thenReturn(List.of(app1, app2, app3));
         when(userService.getUserAppsByUserId(userId)).thenReturn(Set.of(app2));
+        final AppRoleDto app2HeldRestrictedRole = AppRoleDto.builder()
+                .id(UUID.randomUUID().toString()).app(app2).name("held restricted role").build();
         when(userService.getUserAppRolesByUserId(userId))
                 .thenReturn(List.of(app2HeldRestrictedRole));
         when(userService.getAppRolesByAppIdAndUserType(appId1.toString(), UserType.EXTERNAL, null))
                 .thenReturn(List.of(app1Role1Dto, app1Role2Dto));
+        final AppRoleDto app2AssignableRole = AppRoleDto.builder()
+                .id(UUID.randomUUID().toString()).app(app2).name("assignable role").build();
         when(userService.getAppRolesByAppIdAndUserType(appId2.toString(), UserType.EXTERNAL, null))
                 .thenReturn(List.of(app2AssignableRole, app2HeldRestrictedRole));
         when(roleAssignmentService.filterRoles(any(), any()))
