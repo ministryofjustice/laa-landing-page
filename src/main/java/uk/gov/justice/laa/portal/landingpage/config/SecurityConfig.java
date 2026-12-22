@@ -5,6 +5,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 import jakarta.servlet.DispatcherType;
+import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.session.autoconfigure.SessionTimeout;
 import org.springframework.context.annotation.Bean;
@@ -12,6 +13,8 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
 import org.springframework.core.env.Environment;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcOperations;
 import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
@@ -30,7 +33,9 @@ import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequest
 import org.springframework.security.oauth2.client.web.OAuth2LoginAuthenticationFilter;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
+import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.AccessDeniedHandler;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfFilter;
 import org.springframework.security.web.header.writers.StaticHeadersWriter;
@@ -52,6 +57,8 @@ import uk.gov.justice.laa.portal.landingpage.service.CustomLogoutHandler;
 @EnableWebSecurity
 @EnableMethodSecurity(prePostEnabled = true)
 public class SecurityConfig {
+
+    static final String ANNOUNCEMENTS_MANAGE_AUTHORITY = "SCOPE_Announcements.Manage";
 
     private final AuthzOidcUserDetailsService authzOidcUserDetailsService;
     private final CustomLogoutHandler logoutHandler;
@@ -137,12 +144,54 @@ public class SecurityConfig {
     }
 
     /**
+     * Security filter chain for the announcements API.
+     * Stateless Bearer JWT authentication; callers need the Announcements.Manage scope.
+     */
+    @Bean
+    @Order(2)
+    public SecurityFilterChain announcementApiSecurityFilterChain(HttpSecurity http) throws Exception {
+        http.securityMatcher("/laa/announcements", "/laa/announcements/**")
+                .authorizeHttpRequests(authorize -> authorize
+                        .anyRequest().hasAuthority(ANNOUNCEMENTS_MANAGE_AUTHORITY)
+                )
+                .csrf(AbstractHttpConfigurer::disable)
+                .sessionManagement(session -> session
+                        .sessionCreationPolicy(SessionCreationPolicy.STATELESS)
+                )
+                .oauth2ResourceServer(oauth2 -> oauth2
+                        .jwt(jwt -> jwt.jwtAuthenticationConverter(new JwtAuthenticationConverter()))
+                        .authenticationEntryPoint(bearerAuthenticationEntryPoint())
+                        .accessDeniedHandler(bearerAccessDeniedHandler())
+                )
+                .formLogin(AbstractHttpConfigurer::disable)
+                .httpBasic(AbstractHttpConfigurer::disable);
+        return http.build();
+    }
+
+    private AuthenticationEntryPoint bearerAuthenticationEntryPoint() {
+        return (request, response, authException) -> {
+            response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+            response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+            response.setHeader(HttpHeaders.WWW_AUTHENTICATE, "Bearer");
+            response.getWriter().write("{\"error\":\"Malformed or missing token\"}");
+        };
+    }
+
+    private AccessDeniedHandler bearerAccessDeniedHandler() {
+        return (request, response, accessDeniedException) -> {
+            response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+            response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+            response.getWriter().write("{\"error\":\"Access denied\"}");
+        };
+    }
+
+    /**
      * Main security filter chain for web application
      * Configures OAuth2 login, CSRF protection, and role-based access control
      * Restrict /actuator/** endpoints to private IPv4 CIDR ranges (no public access)
      */
     @Bean
-    @Order(2)
+    @Order(3)
     public SecurityFilterChain webSecurityFilterChain(HttpSecurity http,
             ClientRegistrationRepository clientRegistrationRepository) throws Exception {
         http.csrf(csrf -> csrf

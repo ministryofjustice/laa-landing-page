@@ -1,0 +1,97 @@
+databaseChangeLog:
+  - changeSet:
+      id: announcement-permission-role-table-creation
+      author: kenneth.lai
+      comment: "Create new permission and role for announcement set up, Create new table for announcement"
+      changes:
+        - createTable:
+            tableName: announcement
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: title
+                  type: varchar(40)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: message
+                  type: varchar(280)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: level
+                  type: varchar(255)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: timestamp
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_at
+                  type: timestamp
+                  constraints:
+                    nullable: false
+              - column:
+                  name: starts_at
+                  type: timestamp
+                  constraints:
+                    nullable: false
+              - column:
+                  name: expires_at
+                  type: timestamp
+                  constraints:
+                    nullable: true
+        - sql:
+            dbms: postgresql
+            sql: |
+              INSERT INTO app_role (app_id, id, name, description, user_type_restriction, authz_role, role_identifier, legacy_sync, ordinal, firm_type_restriction)
+              SELECT (SELECT id FROM app WHERE name = 'SILAS System Administration'),
+                     gen_random_uuid(),
+                     'Service Announcement Manager',
+                     'Allows authorised users to manage announcements displayed on the unauthenticated Legal Aid Services landing page.',
+                     ARRAY['INTERNAL'],
+                     true,
+                     'Service Announcement Manager',
+                     false,
+                     0,
+                     NULL
+              WHERE NOT EXISTS (
+                SELECT 1 FROM app_role WHERE name = 'Service Announcement Manager'
+              );
+        - sql:
+            dbms: postgresql
+            sql: "INSERT INTO role_permission (app_role_id, permission) VALUES ((SELECT id FROM app_role WHERE name = 'Service Announcement Manager'), 'MANAGE_SERVICE_ANNOUNCEMENTS')"
+        - sql:
+            dbms: postgresql
+            sql: |
+              INSERT INTO role_assignment (assignable_role_id, assigning_role_id)
+              SELECT (SELECT id FROM app_role WHERE name = 'Service Announcement Manager'),
+                     (SELECT id FROM app_role WHERE name = 'SILAS System Administration')
+              WHERE NOT EXISTS (
+                SELECT 1 FROM role_assignment ra
+                WHERE ra.assignable_role_id = (SELECT id FROM app_role WHERE name = 'Service Announcement Manager')
+                  AND ra.assigning_role_id = (SELECT id FROM app_role WHERE name = 'SILAS System Administration')
+              );
+
+      rollback:
+        - dropTable:
+            tableName: announcement
+        - sql:
+            dbms: postgresql
+            sql: |
+              DELETE FROM role_assignment
+              WHERE assignable_role_id = (SELECT id FROM app_role WHERE name = 'Service Announcement Manager')
+                AND assigning_role_id = (SELECT id FROM app_role WHERE name = 'SILAS System Administration');
+        - sql:
+            dbms: postgresql
+            sql: "DELETE FROM role_permission WHERE app_role_id = (SELECT id FROM app_role WHERE name = 'Service Announcement Manager');"
+        - sql:
+            dbms: postgresql
+            sql: "DELETE FROM app_role WHERE name = 'Service Announcement Manager';"

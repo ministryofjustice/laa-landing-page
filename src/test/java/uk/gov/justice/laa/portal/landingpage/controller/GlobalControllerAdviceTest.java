@@ -59,6 +59,16 @@ class GlobalControllerAdviceTest {
     }
 
     @Test
+    void getUiLabels_returnsNull_forAnnouncementApiRequest() {
+        for (String uri : new String[] {"/laa/announcements", "/laa/announcements/abc"}) {
+            MockHttpServletRequest request = new MockHttpServletRequest();
+            request.setRequestURI(uri);
+            assertThat(controller.getUiLabels(request)).isNull();
+            assertThat(controller.getCurrentUserProfile(authentication, request)).isNull();
+        }
+    }
+
+    @Test
     void getActiveFirm_notLoggedIn() {
         when(loginService.getCurrentEntraUser(any())).thenReturn(null);
         assertThat(controller.getActiveFirm(authentication, null)).isNull();
