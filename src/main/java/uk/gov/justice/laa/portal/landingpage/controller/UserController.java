@@ -1815,7 +1815,7 @@ public class UserController {
             // Roles the user already holds remain visible and removable even when the editor
             // could not have newly assigned them. Assignment restrictions must only govern
             // adding new roles, not removal of roles the user already has.
-            roles = includeHeldRoles(allAppRoles, assignableRoles, id);
+            roles = includeHeldRoles(assignableRoles, id, currentAppId);
             userRoles = userService.getUserAppRolesByUserId(id);
 
             // Skip role selection only when there is exactly one role the editor could newly
@@ -1952,7 +1952,7 @@ public class UserController {
      * <p>Note: role assignment restrictions (which govern whether the editor could newly assign a
      * given role) must not cause a role to be retained here - they only control adding new roles,
      * not removing roles the user already holds. Roles the user already holds are always shown,
-     * and remain removable, via {@link #includeHeldRoles(List, List, String)}.
+     * and remain removable, via {@link #includeHeldRoles(List, String, String)}.
      */
     private List<String> getRetainedRoleIds(String userProfileId, String appId) {
         return userService.getUserAppRolesByUserId(userProfileId).stream()
@@ -1969,18 +1969,14 @@ public class UserController {
      * removable even when the editor is not permitted to newly grant them. Assignment restrictions
      * must only prevent adding new roles, never prevent removal of a role the user already has.
      */
-    private List<AppRoleDto> includeHeldRoles(List<AppRoleDto> allAppRoles, List<AppRoleDto> assignableRoles,
-            String userProfileId) {
-        if (allAppRoles.isEmpty()) {
-            return allAppRoles;
-        }
-        Set<String> assignableIds = assignableRoles.stream().map(AppRoleDto::getId).collect(Collectors.toSet());
-        Set<String> heldRoleIds = userService.getUserAppRolesByUserId(userProfileId).stream()
-                .map(AppRoleDto::getId)
-                .collect(Collectors.toSet());
-        return allAppRoles.stream()
-                .filter(role -> assignableIds.contains(role.getId()) || heldRoleIds.contains(role.getId()))
-                .toList();
+    private List<AppRoleDto> includeHeldRoles(List<AppRoleDto> assignableRoles, String userProfileId, String appId) {
+        Map<String, AppRoleDto> roles = new LinkedHashMap<>();
+        assignableRoles.forEach(role -> roles.put(role.getId(), role));
+        userService.getUserAppRolesByUserId(userProfileId).stream()
+                .filter(role -> role.getApp() != null && role.getApp().isEnabled()
+                        && appId.equals(role.getApp().getId()))
+                .forEach(role -> roles.putIfAbsent(role.getId(), role));
+        return new ArrayList<>(roles.values());
     }
 
     private void flagEditableAppRoles(String userProfileId, List<AppRoleViewModel> editableAppRoles) {
@@ -2132,7 +2128,7 @@ public class UserController {
                                     .toList()
                     );
             List<AppRoleDto> selectableRoles =
-                    includeHeldRoles(availableRoles, assignableRoles, id);
+                    includeHeldRoles(assignableRoles, id, app.getId());
             totalAssignableRolesForApps.put(app.getId(), (long) selectableRoles.size());
         }
 

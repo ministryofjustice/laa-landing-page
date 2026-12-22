@@ -2271,7 +2271,7 @@ class UserControllerTest {
         final AppRoleDto app2AssignableRole = AppRoleDto.builder()
                 .id(UUID.randomUUID().toString()).app(app2).name("assignable role").build();
         when(userService.getAppRolesByAppIdAndUserType(appId2.toString(), UserType.EXTERNAL, null))
-                .thenReturn(List.of(app2AssignableRole, app2HeldRestrictedRole));
+                .thenReturn(List.of(app2AssignableRole));
         when(roleAssignmentService.filterRoles(any(), any()))
                 .thenAnswer(invocation -> {
                     @SuppressWarnings("unchecked")
@@ -8705,6 +8705,54 @@ class UserControllerTest {
 
     @Nested
     class FirmTypeFilteringTests {
+
+        @ParameterizedTest
+        @CsvSource({"true", "false"})
+        void editUserRolesShowsHeldRoleExcludedByFirmType(boolean hasAssignableRole) {
+            String userId = UUID.randomUUID().toString();
+            AppDto app = AppDto.builder().id(UUID.randomUUID().toString()).name("Service").enabled(true).build();
+            AppDto otherApp = AppDto.builder().id(UUID.randomUUID().toString()).name("Other").enabled(true).build();
+            AppRoleDto heldRole = AppRoleDto.builder().id(UUID.randomUUID().toString()).name("Held role").app(app).build();
+            AppRoleDto assignableRole = AppRoleDto.builder()
+                    .id(UUID.randomUUID().toString()).name("Assignable role").app(app).build();
+            AppRoleDto otherHeldRole = AppRoleDto.builder()
+                    .id(UUID.randomUUID().toString()).name("Other role").app(otherApp).build();
+            UserProfileDto user = UserProfileDto.builder()
+                    .id(UUID.fromString(userId)).userType(UserType.EXTERNAL)
+                    .firm(FirmDto.builder().type(FirmType.CHAMBERS).build()).build();
+            MockHttpSession testSession = new MockHttpSession();
+            testSession.setAttribute("selectedApps", List.of(app.getId()));
+
+            when(userService.getUserProfileById(userId)).thenReturn(Optional.of(user));
+            when(userService.getUserAppRolesByUserId(userId))
+                    .thenReturn(hasAssignableRole
+                            ? List.of(heldRole, assignableRole, otherHeldRole) : List.of(heldRole, otherHeldRole));
+            when(userService.getAppRolesByAppIdAndUserType(app.getId(), UserType.EXTERNAL, FirmType.CHAMBERS))
+                    .thenReturn(hasAssignableRole ? List.of(assignableRole) : List.of());
+            when(loginService.getCurrentProfile(authentication))
+                    .thenReturn(UserProfile.builder().appRoles(new HashSet<>()).build());
+            if (hasAssignableRole) {
+                when(roleAssignmentService.filterRoles(any(), any())).thenReturn(List.of(assignableRole));
+            }
+            when(userService.getAppByAppId(app.getId())).thenReturn(Optional.of(app));
+            when(accessControlService.canRemoveAppRoles(userId)).thenReturn(true);
+
+            String view = userController.editUserRoles(userId, 0, new RolesForm(), null, authentication,
+                    model, testSession, redirectAttributes);
+
+            assertThat(view).isEqualTo("edit-user-roles");
+            @SuppressWarnings("unchecked")
+            List<AppRoleViewModel> displayedRoles = (List<AppRoleViewModel>) model.getAttribute("roles");
+            assertThat(displayedRoles).hasSize(hasAssignableRole ? 2 : 1);
+            assertThat(displayedRoles).extracting(AppRoleViewModel::getId)
+                    .contains(heldRole.getId()).doesNotContain(otherHeldRole.getId());
+            assertThat(displayedRoles.stream().filter(role -> role.getId().equals(heldRole.getId())).findFirst())
+                    .get().satisfies(role -> {
+                        assertThat(role.isSelected()).isTrue();
+                        assertThat(role.isChangeNotAllowed()).isFalse();
+                        assertThat(role.isHiddenFromSelection()).isFalse();
+                    });
+        }
 
         @Test
         public void testEditUserRolesPassesCorrectFirmTypeForChambersUser() {

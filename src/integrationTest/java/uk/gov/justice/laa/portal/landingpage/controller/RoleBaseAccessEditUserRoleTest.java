@@ -24,6 +24,7 @@ import uk.gov.justice.laa.portal.landingpage.entity.App;
 import uk.gov.justice.laa.portal.landingpage.entity.AppRole;
 import uk.gov.justice.laa.portal.landingpage.entity.AuthzRole;
 import uk.gov.justice.laa.portal.landingpage.entity.EntraUser;
+import uk.gov.justice.laa.portal.landingpage.entity.FirmType;
 import uk.gov.justice.laa.portal.landingpage.entity.Permission;
 import uk.gov.justice.laa.portal.landingpage.entity.RoleAssignment;
 import uk.gov.justice.laa.portal.landingpage.entity.UserProfile;
@@ -646,6 +647,50 @@ public class RoleBaseAccessEditUserRoleTest extends RoleBasedAccessIntegrationTe
         roleAssignmentRepository.deleteAll();
         deleteNonAuthzAppRoles(appRoleRepository);
         deleteNonAuthzApps(appRepository);
+    }
+
+    @Test
+    @Transactional
+    public void testHeldRoleExcludedByFirmTypeCanBeRetainedOrRemoved() throws Exception {
+        EntraUser editedUser = externalUsersNoRoles.getFirst();
+        UserProfile profile = editedUser.getUserProfiles().stream().findFirst().orElseThrow();
+        FirmType firmType = profile.getFirm() != null ? profile.getFirm().getType() : null;
+        App app = buildLaaApp("Firm type test app", generateEntraId(), "FirmTypeTestSecurityGroupOid");
+        AppRole heldRole = buildLaaAppRole(app, "Held role for another firm type");
+        heldRole.setUserTypeRestriction(new UserType[] {UserType.EXTERNAL});
+        heldRole.setFirmTypeRestriction(new FirmType[] {
+            firmType == FirmType.ADVOCATE ? FirmType.CHAMBERS : FirmType.ADVOCATE});
+        AppRole availableRole = buildLaaAppRole(app, "Available role");
+        availableRole.setUserTypeRestriction(new UserType[] {UserType.EXTERNAL});
+        app.setAppRoles(Set.of(heldRole, availableRole));
+        app = appRepository.saveAndFlush(app);
+        heldRole = app.getAppRoles().stream().filter(role -> role.getName().equals("Held role for another firm type"))
+                .findFirst().orElseThrow();
+        availableRole = app.getAppRoles().stream().filter(role -> role.getName().equals("Available role"))
+                .findFirst().orElseThrow();
+        profile.setAppRoles(Set.of(heldRole, availableRole));
+        userProfileRepository.saveAndFlush(profile);
+
+        EntraUser loggedInUser = globalAdmins.getFirst();
+        MockHttpSession session = new MockHttpSession();
+        session.setAttribute("selectedApps", List.of(app.getId().toString()));
+        MvcResult rolesPage = mockMvc.perform(get("/admin/users/edit/{id}/roles", profile.getId())
+                        .with(userOauth2Login(loggedInUser)).session(session))
+                .andExpect(status().isOk()).andReturn();
+        @SuppressWarnings("unchecked")
+        List<AppRoleViewModel> displayedRoles =
+                (List<AppRoleViewModel>) rolesPage.getModelAndView().getModel().get("roles");
+        String heldRoleId = heldRole.getId().toString();
+        Assertions.assertThat(displayedRoles).filteredOn(role -> role.getId().equals(heldRoleId))
+                .singleElement().satisfies(role -> {
+                    Assertions.assertThat(role.isSelected()).isTrue();
+                    Assertions.assertThat(role.isChangeNotAllowed()).isFalse();
+                });
+
+        Set<AppRole> retained = updateUserRolesAndReturnRoles(loggedInUser, editedUser, app, Set.of(heldRole, availableRole));
+        Assertions.assertThat(retained).contains(heldRole, availableRole);
+        Set<AppRole> updated = updateUserRolesAndReturnRoles(loggedInUser, editedUser, app, Set.of(availableRole));
+        Assertions.assertThat(updated).contains(availableRole).doesNotContain(heldRole);
     }
 
     private void assertNoAppRoleSelectionAllowed(EntraUser loggedInUser, EntraUser editedUser) throws Exception {
