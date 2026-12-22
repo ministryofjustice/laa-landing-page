@@ -1640,7 +1640,9 @@ public class UserController {
 
         List<AppDto> editableApps = availableApps.stream()
                 .filter(AppDto::isEnabled)
-                .filter(app -> roleAssignmentService.canUserAssignRolesForApp(currentUserProfile, app))
+                .filter(app -> roleAssignmentService.canUserAssignRolesForApp(currentUserProfile, app)
+                        || userAssignedApps.stream()
+                                .anyMatch(userApp -> userApp.getId().equals(app.getId())))
                 .sorted()
                 .toList();
 
@@ -2100,9 +2102,13 @@ public class UserController {
         UserType userType = user.getUserType();
         List<String> selectedApps = getListFromHttpSession(session, "selectedApps", String.class)
                 .orElseGet(ArrayList::new);
+        Set<String> heldAppIds = userService.getUserAppsByUserId(id).stream()
+                .map(AppDto::getId)
+                .collect(Collectors.toSet());
         Map<String, AppDto> editableApps = userService.getAppsByUserType(userType).stream()
                 .filter(AppDto::isEnabled)
-                .filter(app -> roleAssignmentService.canUserAssignRolesForApp(editorUserProfile, app))
+                .filter(app -> roleAssignmentService.canUserAssignRolesForApp(editorUserProfile, app)
+                        || heldAppIds.contains(app.getId()))
                 .filter(app -> selectedApps.contains(app.getId()))
                 .collect(Collectors.toMap(AppDto::getId, Function.identity()));
 
@@ -2125,7 +2131,9 @@ public class UserController {
                                     .map(r -> UUID.fromString(r.getId()))
                                     .toList()
                     );
-            totalAssignableRolesForApps.put(app.getId(), (long) assignableRoles.size());
+            List<AppRoleDto> selectableRoles =
+                    includeHeldRoles(availableRoles, assignableRoles, id);
+            totalAssignableRolesForApps.put(app.getId(), (long) selectableRoles.size());
         }
 
         Map<String, AppRoleDto> roles = userService.getRolesByIdIn(roleIds);
@@ -2169,6 +2177,11 @@ public class UserController {
                     }
                     userRole.setRoleName("No Role selected");
                     userRole.setUrl(url);
+                    AppDto app = editableApps.get(selectedApps.size() > key ? selectedApps.get(key) : null);
+                    if (app != null) {
+                        Long totalAppRoles = totalAssignableRolesForApps.get(app.getId());
+                        userRole.setTotalAppRoles(totalAppRoles != null ? totalAppRoles : 0);
+                    }
                     selectedAppRoles.add(userRole);
                 }
             }

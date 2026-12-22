@@ -2080,8 +2080,9 @@ class UserControllerTest {
         assertThat(model.getAttribute("apps")).isNotNull();
         @SuppressWarnings("unchecked")
         List<AppDto> apps = (List<AppDto>) model.getAttribute("apps");
-        assertThat(apps).hasSize(1);
+        assertThat(apps).hasSize(2);
         assertThat(apps.get(0).isSelected()).isTrue(); // Should be selected because user has this app
+        assertThat(apps.get(1).isSelected()).isTrue(); // Held restricted app must remain visible for explicit removal
     }
 
     @Test
@@ -2255,14 +2256,36 @@ class UserControllerTest {
                 .app(app1).name("role2").description("role2").build();
         AppRoleDto app1Role3Dto = AppRoleDto.builder().id(role2.toString())
                 .app(app1).name("role3").description("role3").build();
+        AppRoleDto app2AssignableRole = AppRoleDto.builder()
+                .id(UUID.randomUUID().toString()).app(app2).name("assignable role").build();
+        AppRoleDto app2HeldRestrictedRole = AppRoleDto.builder()
+                .id(UUID.randomUUID().toString()).app(app2).name("held restricted role").build();
         Map<String, AppRoleDto> app1Roles = Map.of(role1.toString(), app1Role1Dto, role2.toString(), app1Role2Dto,
                 role3.toString(), app1Role3Dto);
         testSession.setAttribute("editUserAllSelectedRoles", existingRoles);
         when(userService.getRolesByIdIn(any())).thenReturn(app1Roles);
         when(userService.getAppsByUserType(any())).thenReturn(List.of(app1, app2, app3));
+        when(userService.getUserAppsByUserId(userId)).thenReturn(Set.of(app2));
+        when(userService.getUserAppRolesByUserId(userId))
+                .thenReturn(List.of(app2HeldRestrictedRole));
+        when(userService.getAppRolesByAppIdAndUserType(appId1.toString(), UserType.EXTERNAL, null))
+                .thenReturn(List.of(app1Role1Dto, app1Role2Dto));
+        when(userService.getAppRolesByAppIdAndUserType(appId2.toString(), UserType.EXTERNAL, null))
+                .thenReturn(List.of(app2AssignableRole, app2HeldRestrictedRole));
+        when(roleAssignmentService.filterRoles(any(), any()))
+                .thenAnswer(invocation -> {
+                    @SuppressWarnings("unchecked")
+                    List<UUID> roleIds = invocation.getArgument(1);
+                    return roleIds.stream()
+                            .filter(roleId -> roleId.toString().equals(app2AssignableRole.getId()))
+                            .map(roleId -> app2AssignableRole)
+                            .toList();
+                });
         when(loginService.getCurrentProfile(authentication))
                 .thenReturn(UserProfile.builder().appRoles(new HashSet<>()).build());
-        when(roleAssignmentService.canUserAssignRolesForApp(any(), any())).thenReturn(true, true, false);
+        when(roleAssignmentService.canUserAssignRolesForApp(any(), eq(app1))).thenReturn(true);
+        when(roleAssignmentService.canUserAssignRolesForApp(any(), eq(app2))).thenReturn(false);
+        when(roleAssignmentService.canUserAssignRolesForApp(any(), eq(app3))).thenReturn(false);
         // When
         model = new ExtendedModelMap();
         String view = userController.editUserRolesCheckAnswer(userId, null, model, testSession, authentication);
@@ -2276,6 +2299,7 @@ class UserControllerTest {
         assertThat(selectedAppRolesGrouped.get("app1").size()).isEqualTo(2);
         assertThat(selectedAppRolesGrouped.get("app2")).isNotNull();
         assertThat(selectedAppRolesGrouped.get("app2").size()).isEqualTo(1);
+        assertThat(selectedAppRolesGrouped.get("app2").getFirst().getTotalAppRoles()).isEqualTo(2);
     }
 
     @Test
